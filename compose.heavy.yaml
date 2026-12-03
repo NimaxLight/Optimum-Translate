@@ -1,0 +1,78 @@
+x-supervisor: &supervisor
+  restart: unless-stopped
+  network_mode: none
+  init: true
+  stop_grace_period: 15s
+  cpus: 1.5
+  mem_limit: 2500m
+  memswap_limit: 2500m
+  pids_limit: 128
+  read_only: true
+  cap_drop: [ALL]
+  security_opt:
+    - no-new-privileges:true
+  group_add: ["10001"]
+  tmpfs:
+    - /tmp:size=64m,mode=1777
+
+x-env: &env
+  PYTHONDONTWRITEBYTECODE: "1"
+  PYTHONUNBUFFERED: "1"
+  PYTHONPATH: /adapter
+  OMP_NUM_THREADS: "2"
+  MODEL_IDLE_SECONDS: "60"
+  MODEL_MODE: on_demand
+
+services:
+  nllb:
+    <<: *supervisor
+    image: pbusenius/nllb-api:latest
+    container_name: optimum-translate-nllb-managed
+    entrypoint: ["/home/user/.venv/bin/python", "/service/service.py"]
+    command: []
+    working_dir: /home/user
+    user: user
+    environment:
+      <<: *env
+      MODEL_ENGINE: nllb-200
+      SERVER_PORT: "49494"
+      MODEL_SIZE: small
+      TRANSLATOR_REPOSITORY: Adom4600/nllb-200-distilled-600M-ct2-int8
+      TRANSLATOR_THREADS: "1"
+      WORKER_COUNT: "1"
+      HF_HUB_OFFLINE: "1"
+      HF_HUB_DISABLE_TELEMETRY: "1"
+      TRANSFORMERS_OFFLINE: "1"
+      OTEL_SDK_DISABLED: "true"
+      HF_HOME: /home/user/.cache/huggingface
+      XDG_CACHE_HOME: /tmp
+    volumes:
+      - ./heavy-service:/service:ro
+      - ./backend:/adapter:ro
+      - ./runtime/heavy:/run/optimum-heavy
+      - nllb-cache:/home/user/.cache/huggingface:ro
+
+  hunyuan:
+    <<: *supervisor
+    image: ghcr.io/ggml-org/llama.cpp:server
+    container_name: optimum-translate-hunyuan-managed
+    healthcheck:
+      disable: true    
+    entrypoint: ["/usr/bin/python3", "/service/service.py"]
+    command: []
+    working_dir: /app
+    user: "10001:10001"
+    environment:
+      <<: *env
+      MODEL_ENGINE: hunyuan-mt
+      HOME: /tmp
+    volumes:
+      - ./heavy-service:/service:ro
+      - ./backend:/adapter:ro
+      - ./runtime/heavy:/run/optimum-heavy
+      - ./models/HY-MT1.5-1.8B-Q4_K_M.gguf:/models/HY-MT1.5-1.8B-Q4_K_M.gguf:ro
+
+volumes:
+  nllb-cache:
+    external: true
+    name: optimum-translate-nllb-cache

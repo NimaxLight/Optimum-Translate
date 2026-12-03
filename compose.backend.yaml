@@ -1,0 +1,44 @@
+services:
+  backend:
+    build: ./backend
+    image: optimum/translate-backend:0.5.0
+    container_name: optimum-translate-backend
+    restart: unless-stopped
+    network_mode: host
+    cpus: 1.0
+    mem_limit: 256m
+    memswap_limit: 256m
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      DICTIONARY_DIR: /dictionaries
+      OPUS_SOCKET: /run/optimum-opus/opus.sock
+      MOZHI_URL: http://127.0.0.1:8099
+    volumes:
+      - type: bind
+        source: ./dictionaries
+        target: /dictionaries
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./runtime/opus
+        target: /run/optimum-opus
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./runtime/heavy
+        target: /run/optimum-heavy
+        read_only: true
+        bind:
+          create_host_path: false
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8100/api/v1/health', timeout=3).close()"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s

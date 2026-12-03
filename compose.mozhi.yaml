@@ -1,0 +1,13 @@
+services:
+  mozhi:
+    image: codeberg.org/aryak/mozhi@sha256:a380f4a8ca6e983ab8cc205838c4ba6992fb0d7469bff1db403dfac2a1a91687
+    container_name: optimum-translate-mozhi
+
+    restart: unless-stopped
+
+    cpus: 0.5
+    mem_limit: 256m
+    memswap_limit: 256m
+
+    ports:
+      - "127.0.0.1:8099:3000"

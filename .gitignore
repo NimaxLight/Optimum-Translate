@@ -1,0 +1,47 @@
+# Runtime data, model weights and dictionaries
+/models/
+/dictionaries/
+/runtime/
+/archive/
+/backups/
+*.gguf
+*.safetensors
+*.bin
+*.pt
+*.pth
+*.onnx
+*.sqlite
+*.sqlite3
+*.sqlite3-*
+*.db
+*.db-*
+*.sock
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa*
+id_ed25519*
+# Archives, Python and development artifacts
+*.zip
+*.tar
+*.tar.gz
+*.tgz
+*.gpg
+*.bak
+*.log
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+.coverage
+htmlcov/
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

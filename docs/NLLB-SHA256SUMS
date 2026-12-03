@@ -1,0 +1,8 @@
+8f6496adfc930cbfecbe8281112197705c488fab47d34b4829b06d7f478909af  ./hub/models--Adom4600--nllb-200-distilled-600M-ct2-int8/snapshots/45fca03263f41d49e258f2092fef27009a6705fe/config.json
+34448b82c17d60fec9b65b1f093c115ddbaadc04beb1b0140b6bfed2e012a930  ./hub/models--Adom4600--nllb-200-distilled-600M-ct2-int8/snapshots/45fca03263f41d49e258f2092fef27009a6705fe/.gitattributes
+14bb8dfb35c0ffdea7bc01e56cea38b9e3d5efcdcb9c251d6b40538e1aab555a  ./hub/models--Adom4600--nllb-200-distilled-600M-ct2-int8/snapshots/45fca03263f41d49e258f2092fef27009a6705fe/sentencepiece.bpe.model
+af53bfd0e6f726209e7325e45b87ab3b14e5856f7d42d7b9be91de3287c45267  ./hub/models--Adom4600--nllb-200-distilled-600M-ct2-int8/snapshots/45fca03263f41d49e258f2092fef27009a6705fe/shared_vocabulary.json
+992bd4ed610d644d6823081937bcc91bb8878dd556cea4ae5327f2480361330e  ./hub/models--Adom4600--nllb-200-distilled-600M-ct2-int8/snapshots/45fca03263f41d49e258f2092fef27009a6705fe/special_tokens_map.json
+e316b82de11d0f951f370943b3c438311629547285129b0b81dadabd01bca665  ./hub/models--Adom4600--nllb-200-distilled-600M-ct2-int8/snapshots/45fca03263f41d49e258f2092fef27009a6705fe/tokenizer.json
+d1aa8c3697d3e35674f97b5b7e9c99d22b010f528e80140257d97316be90d044  ./hub/models--Adom4600--nllb-200-distilled-600M-ct2-int8/snapshots/45fca03263f41d49e258f2092fef27009a6705fe/tokenizer_config.json
+ca46810c99e6bf5f2f4a4caa13321c03ada2d029a157d8fa0ca84afba27ffd2f  ./hub/models--Adom4600--nllb-200-distilled-600M-ct2-int8/snapshots/45fca03263f41d49e258f2092fef27009a6705fe/model.bin

@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark"><title>Optimum Translate</title>
+<link rel="icon" href="./logo.svg" type="image/svg+xml"><link rel="stylesheet" href="./style.css"><script src="./app.js" defer></script>
+</head>
+<body>
+<header class="top"><div class="top-inner"><a class="brand" href="/ui/"><img src="./logo.svg" alt=""><span>Optimum <strong>Translate</strong><small>LANGUAGE WORKSPACE</small></span></a><div class="server"><span id="health-dot" class="dot"></span><span id="health">Подключение…</span></div></div></header>
+<main>
+<div class="intro"><div><p class="eyebrow">NI SERVER / OPTIMUM</p><h1>Язык без границ.</h1><p class="muted">Перевод, словари и контекст — в едином пространстве.</p></div><span class="version" id="version">0.5.0</span></div>
+<nav class="tabs" aria-label="Разделы"><button type="button" class="tab active" data-tab="translation" aria-pressed="true">Перевод</button><button type="button" class="tab" data-tab="dictionary" aria-pressed="false">Словари</button><button type="button" class="tab" data-tab="models" aria-pressed="false">Локальные модели</button></nav>
+<section id="translation" class="panel" aria-label="Перевод">
+<div class="language-bar"><label for="source">Исходный язык<select id="source"><option value="en">English</option><option value="ru">Русский</option></select></label><button id="swap" type="button" class="icon-btn" title="Поменять языки" aria-label="Поменять языки">⇄</button><label for="target">Язык перевода<select id="target"><option value="ru">Русский</option><option value="en">English</option></select></label></div>
+<div class="workspace"><div class="surface input-area"><div class="surface-head"><label for="text">Исходный текст</label><button id="clear" class="quiet" type="button">Очистить</button></div><textarea id="text" maxlength="1500" placeholder="Введите текст для перевода…" spellcheck="false"></textarea><div class="surface-foot"><span id="count">0 / 1500</span><span>Ctrl + Enter</span></div></div><div class="surface output-area"><div class="surface-head"><span>Результат</span><span id="progress" role="status" aria-live="polite"></span></div><div id="results" class="results" aria-live="polite"><p class="placeholder">Здесь появится перевод.</p></div></div></div>
+<div class="controls"><div class="engine-select"><label for="engine">Движок перевода</label><select id="engine" disabled></select></div><label class="check compare"><input id="compare" type="checkbox"> Сравнить движки</label><button id="translate" class="primary" type="button" disabled>Перевести <span aria-hidden="true">↗</span></button></div>
+<div id="compare-options" class="surface compare-options" hidden><p>Выбери источники для сравнения. Запросы выполняются по очереди.</p><div id="compare-list" class="checks"></div></div>
+<div id="privacy" class="notice" role="status">Локальный перевод: текст не передаётся внешнему сервису.</div>
+<div id="examples" hidden><h2>Примеры употребления</h2><p class="muted">Reverso · Справочные двуязычные примеры, не проверенные вручную.</p><div id="example-list" class="example-list"></div></div>
+</section>
+<section id="dictionary" class="panel" hidden aria-label="Словари">
+<div class="section-title"><div><h2>Словарный поиск</h2><p class="muted">Локальные базы, без обращения к интернету.</p></div><span class="pill offline">OFFLINE</span></div>
+<form id="dict-form"><div class="dict-query"><label>Направление<select id="dict-direction"><option value="en-ru">English → Русский</option><option value="ru-en">Русский → English</option></select></label><label class="grow">Слово или выражение<input id="word" maxlength="128" placeholder="Например, mare" required autocomplete="off"></label><button id="lookup" type="submit" class="primary">Найти</button></div><div class="dict-options"><label class="check"><input id="wikdict" type="checkbox" checked> WikDict</label><label class="check"><input id="mueller" type="checkbox" checked> Мюллер</label><label>Обратный поиск<select id="reverse"><option value="fallback">Если нет прямого</option><option value="always">Всегда</option><option value="off">Не использовать</option></select></label></div></form>
+<div id="dict-results" aria-live="polite" class="dict-results"><p class="placeholder">Введите слово или короткое выражение.</p></div>
+</section>
+<section id="models" class="panel" hidden aria-label="Локальные модели">
+<div class="section-title"><div><h2>Локальные модели</h2><p class="muted">Загрузка по запросу, автоматическое освобождение ресурсов.</p></div><button id="refresh" type="button" class="secondary">Обновить</button></div>
+<div class="model-card"><div><h3>OPUS-MT</h3><p class="muted">Процесс завершается после каждого перевода. Состояние supervisor через API не проверяется.</p></div><span class="pill offline">По запросу</span></div>
+<div id="model-list" aria-live="polite"></div><p id="model-note" class="notice" role="status">Статусы NLLB и Hunyuan обновляются только в этом разделе.</p>
+</section>
+</main><footer><span>Optimum Translate · NI Server</span><span>Без истории переводов · <a href="/docs">API</a></span></footer>
+</body></html>
