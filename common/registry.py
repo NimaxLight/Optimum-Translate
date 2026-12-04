@@ -28,7 +28,11 @@ class Engine:
 
     @property
     def mode(self) -> str:
-        return 'online' if self.adapter == 'mozhi' else 'offline'
+        return 'online' if self.adapter in ('mozhi', 'deepl') else 'offline'
+
+    @property
+    def requires_confirmation(self) -> bool:
+        return self.adapter == 'deepl'
 
     @property
     def managed(self) -> bool:

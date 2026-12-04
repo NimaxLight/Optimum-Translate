@@ -18,6 +18,7 @@ services:
       DICTIONARY_DIR: /dictionaries
       OPUS_ROOT: /run/optimum-opus
       MOZHI_URL: http://127.0.0.1:8099
+      OPTIMUM_API_KEY_DEEPL: ${OPTIMUM_API_KEY_DEEPL:-}
     volumes:
       - type: bind
         source: ./common

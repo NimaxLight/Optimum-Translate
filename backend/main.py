@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Request
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, model_validator
 
 import dispatcher
 from common.configuration import load_registry
@@ -61,6 +61,7 @@ class DictionaryRequest(Direction):
 class TranslateRequest(Direction):
     text: str = Field(min_length=1, max_length=1500)
     engine: str = Field(max_length=64)
+    quota_confirmed: StrictBool = False
 
     @model_validator(mode='after')
     def known_engine(self):
@@ -142,7 +143,7 @@ def translate(req: TranslateRequest):
     start = time.perf_counter()
     engine = REGISTRY.engines[req.engine]
     try:
-        result = dispatcher.translate(REGISTRY, engine, req.source, req.target, req.text, MOZHI, OPUS_ROOT, LOCAL_LOCK)
+        result = dispatcher.translate(REGISTRY, engine, req.source, req.target, req.text, MOZHI, OPUS_ROOT, LOCAL_LOCK, quota_confirmed=req.quota_confirmed)
     except (mozhi.EngineError, opus.EngineError) as error:
         fail(error.status, error.code, error.message)
     return {'engine': req.engine, 'source': req.source, 'target': req.target,

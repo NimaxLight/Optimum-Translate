@@ -111,7 +111,7 @@ def read_engines(raw, languages):
         settings = entry['settings']
         models = entry.get('models', {})
         examples = flag(entry.get('context_examples', False), where)
-        require(adapter in ('mozhi', 'opus', 'heavy'), where, 'unknown adapter')
+        require(adapter in ('mozhi', 'deepl', 'opus', 'heavy'), where, 'unknown adapter')
         require(isinstance(models, dict), where, 'expected models table')
         if adapter == 'mozhi':
             table(settings, where + '.settings', ('provider',))
@@ -121,6 +121,16 @@ def read_engines(raw, languages):
                 source, target = pair.split('-')
                 require(languages[source].mozhi_code(provider, 'source') and languages[target].mozhi_code(provider, 'target'),
                         where, 'missing Mozhi language code')
+        elif adapter == 'deepl':
+            table(settings, where + '.settings', ('plan', 'credential'))
+            require(settings['plan'] in ('free', 'pro'), where, 'invalid DeepL plan')
+            identifier(settings['credential'], where, CODE)
+            require(not examples, where, 'DeepL does not implement context examples')
+            require(not flag(entry.get('comparison_default', False), where), where, 'quota engine cannot be selected by default')
+            for pair in pairs:
+                source, target = pair.split('-')
+                require(languages[source].codes.get('deepl_source') and languages[target].codes.get('deepl_target'),
+                        where, 'missing DeepL language code')
         elif adapter == 'opus':
             table(settings, where + '.settings', ('socket',))
             require(set(models) == set(pairs), where, 'OPUS requires one model per direction')
@@ -145,7 +155,7 @@ def read_engines(raw, languages):
                 raise ConfigurationError(f'{where}: unknown heavy profile')
         if adapter != 'opus':
             require(not models, where, 'models table is only supported by OPUS')
-        if adapter != 'mozhi':
+        if adapter in ('opus', 'heavy'):
             require(not examples, where, 'adapter does not implement context examples')
             socket = identifier(settings['socket'], where, SOCKET)
             identity = (adapter, socket)

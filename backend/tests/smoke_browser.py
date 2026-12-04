@@ -142,6 +142,40 @@ def empty(browser):
         finish(p, faults)
 
 
+
+def quota(browser):
+    q = engine('deepl', 'DeepL', 'online', PAIRS, requires_confirmation=True)
+    catalog = {**BASE, 'translators': BASE['translators'] + [q]}
+    p, faults = start(browser, catalog)
+    expect(p.locator('#engine')).to_have_value('opus-mt')
+    expect(p.locator('#compare-list input[value=deepl]')).not_to_be_checked()
+    p.locator('#text').fill('Hello')
+    p.locator('#engine').select_option('deepl')
+    expect(p.locator('#privacy')).to_contain_text('квота API')
+    p.once('dialog', lambda d: d.dismiss())
+    p.locator('#translate').click()
+    assert p.evaluate('requests') == []
+    p.once('dialog', lambda d: d.accept())
+    p.locator('#translate').click()
+    expect(p.locator('#progress')).to_have_text('Готово')
+    assert p.evaluate('requests.at(-1)')['quota_confirmed'] is True
+    p.locator('#compare').check()
+    expect(p.locator('#compare-list input[value=deepl]')).not_to_be_checked()
+    expect(p.locator('#translate')).to_be_disabled()
+    p.locator('#compare-list input[value=deepl]').check()
+    p.once('dialog', lambda d: d.accept())
+    p.locator('#translate').click()
+    expect(p.locator('#progress')).to_have_text('Готово')
+    assert len(p.evaluate('requests')) == 2
+    p.locator('#swap').click()
+    expect(p.locator('#compare-list input[value=deepl]')).not_to_be_checked()
+    finish(p, faults)
+    p, faults = start(browser, {**BASE, 'translators': BASE['translators'] + [{**q, 'configured': False}]})
+    assert p.locator('#engine option[value=deepl]').count() == 0
+    assert p.locator('#compare-list input[value=deepl]').count() == 0
+    finish(p, faults)
+
+
 if __name__ == '__main__':
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path='/usr/bin/chromium', args=['--no-sandbox'])
@@ -152,5 +186,7 @@ if __name__ == '__main__':
             print('Registry extension browser smoke passed')
             empty(browser)
             print('Empty/error catalog browser smoke passed')
+            quota(browser)
+            print('Explicit quota consent browser smoke passed')
         finally:
             browser.close()
