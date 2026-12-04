@@ -145,8 +145,9 @@ def empty(browser):
 
 
 def quota(browser):
-    q = engine('deepl', 'DeepL', 'online', PAIRS, requires_confirmation=True)
-    catalog = {**BASE, 'translators': BASE['translators'] + [q]}
+    q = engine('deepl', 'DeepL', 'online', PAIRS + ['en-de', 'de-en'], requires_confirmation=True)
+    catalog = {**BASE, 'languages': BASE['languages'] + [dict(id='de', native_name='Deutsch')],
+               'translators': BASE['translators'] + [q, engine('extra-model', 'New model', 'offline', ['en-de', 'de-en', 'ru-de', 'de-ru'])]}
     p, faults = start(browser, catalog)
     expect(p.locator('#engine')).to_have_value('opus-mt')
     expect(p.locator('#compare-list input[value=deepl]')).not_to_be_checked()
@@ -162,6 +163,19 @@ def quota(browser):
     assert p.evaluate('requests.at(-1)')['quota_confirmed'] is True
     expect(p.locator('#results')).to_contain_text('напрямую (резервный маршрут)')
     expect(p.locator('#results')).to_contain_text('учтено символов: 5')
+    # A manually selected quota engine survives compatible target changes and swaps.
+    p.locator('#target').select_option('de')
+    expect(p.locator('#engine')).to_have_value('deepl')
+    p.locator('#swap').click()
+    expect(p.locator('#engine')).to_have_value('deepl')
+    assert len(p.evaluate('requests')) == 1
+    p.once('dialog', lambda d: d.dismiss())
+    p.locator('#translate').click()
+    assert len(p.evaluate('requests')) == 1
+    p.once('dialog', lambda d: d.accept())
+    p.locator('#translate').click()
+    expect(p.locator('#progress')).to_have_text('Готово')
+    assert p.evaluate('requests.at(-1)')['quota_confirmed'] is True
     p.locator('#compare').check()
     expect(p.locator('#compare-list input[value=deepl]')).not_to_be_checked()
     expect(p.locator('#translate')).to_be_disabled()
@@ -169,9 +183,35 @@ def quota(browser):
     p.once('dialog', lambda d: d.accept())
     p.locator('#translate').click()
     expect(p.locator('#progress')).to_have_text('Готово')
-    assert len(p.evaluate('requests')) == 2
+    assert len(p.evaluate('requests')) == 3
+    p.locator('#compare-list input[value=extra-model]').check()
     p.locator('#swap').click()
+    expect(p.locator('#compare-list input[value=deepl]')).to_be_checked()
+    expect(p.locator('#compare-list input[value=extra-model]')).to_be_checked()
+    assert len(p.evaluate('requests')) == 3
+    p.once('dialog', lambda d: d.dismiss())
+    p.locator('#translate').click()
+    assert len(p.evaluate('requests')) == 3
+    p.once('dialog', lambda d: d.accept())
+    p.locator('#translate').click()
+    expect(p.locator('#progress')).to_have_text('Готово')
+    requests = p.evaluate('requests')
+    assert len(requests) == 5
+    assert {r['engine'] for r in requests[-2:]} == {'deepl', 'extra-model'}
+    assert next(r for r in requests[-2:] if r['engine'] == 'deepl')['quota_confirmed'] is True
+    assert 'quota_confirmed' not in next(r for r in requests[-2:] if r['engine'] == 'extra-model')
+    # Incompatible engine is removed; returning does not implicitly opt in again.
+    p.locator('#swap').click()
+    p.locator('#target').select_option('ru')
+    expect(p.locator('#compare-list input[value=deepl]')).to_have_count(0)
+    expect(p.locator('#engine')).to_have_value('extra-model')
+    expect(p.locator('#compare-list input[value=extra-model]')).to_be_checked()
+    p.locator('#target').select_option('en')
     expect(p.locator('#compare-list input[value=deepl]')).not_to_be_checked()
+    expect(p.locator('#compare-list input[value=extra-model]')).to_be_checked()
+    p.locator('#compare').uncheck()
+    expect(p.locator('#engine')).to_have_value('extra-model')
+    assert len(p.evaluate('requests')) == 5
     finish(p, faults)
     p, faults = start(browser, {**BASE, 'translators': BASE['translators'] + [{**q, 'configured': False}]})
     assert p.locator('#engine option[value=deepl]').count() == 0

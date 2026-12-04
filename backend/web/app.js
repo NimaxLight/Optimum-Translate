@@ -24,13 +24,13 @@ function languageOptions(source,target){
  options($('target'),targets,languageName,target);
 }
 function rebuildEngines(initial=false){
- const previous=$('engine').value, checked=new Set(selection());const available=compatible();
- const fallback=available.find(e=>e.mode==='offline'&&e.comparison_default)||available.find(e=>e.mode==='offline');
- const next=!quotaEngine(previous)&&available.some(e=>e.id===previous)?previous:fallback?.id||'';
+ const previous=$('engine').value, checked=new Set([...$('compare-list').querySelectorAll('input:checked')].map(c=>c.value));const available=compatible();
+ const fallback=available.find(e=>e.mode==='offline'&&!quotaEngine(e.id)&&e.comparison_default)||available.find(e=>e.mode==='offline'&&!quotaEngine(e.id));
+ const next=available.some(e=>e.id===previous)?previous:fallback?.id||'';
  options($('engine'),available.map(e=>e.id),engineLabel,next,'Выберите движок');
  $('compare-list').replaceChildren();
  for(const e of available){const label=el('label',undefined,'check'),c=el('input');c.type='checkbox';c.value=e.id;
- c.checked=!quotaEngine(e.id)&&(checked.has(e.id)||(initial&&e.id===next));c.addEventListener('change',change);label.append(c,document.createTextNode(engineLabel(e.id)));$('compare-list').append(label);}
+ c.checked=checked.has(e.id)||(initial&&!quotaEngine(e.id)&&e.id===next);c.addEventListener('change',change);label.append(c,document.createTextNode(engineLabel(e.id)));$('compare-list').append(label);}
 }
 function directionChanged(source,target){languageOptions(source,target);rebuildEngines();change();}
 function el(tag,text,cls){const e=document.createElement(tag);if(text!==undefined)e.textContent=String(text);if(cls)e.className=cls;return e;}
