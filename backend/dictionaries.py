@@ -4,6 +4,8 @@ import unicodedata
 from contextlib import contextmanager
 from pathlib import Path
 
+from common.configuration import ConfigurationError, resource_path
+
 POS = {
     'Noun': 'Существительное', 'Verb': 'Глагол', 'Adjective': 'Прилагательное',
     'Adverb': 'Наречие', 'Pronoun': 'Местоимение', 'Preposition': 'Предлог',
@@ -58,10 +60,10 @@ def entry(row, mode, sense_language, values):
     }
 
 
-def wikdict(root, word, source, target, reverse):
+def wikdict(root, word, source, target, reverse, directory="."):
     direction = f'{source}-{target}'
     opposite = f'{target}-{source}'
-    with connect(root / f'{direction}.sqlite3') as conn:
+    with connect(resource_path(root, str(Path(directory) / f'{direction}.sqlite3'))) as conn:
         rows = []
         for query in dict.fromkeys((word, word.lower(), normalize(word), normalize(word.lower()))):
             rows = conn.execute('''SELECT written_rep, lexentry, sense, trans_list, score, is_good, importance
@@ -75,7 +77,7 @@ def wikdict(root, word, source, target, reverse):
               'reverse_status': 'not_requested'}
     if reverse == 'always' or (reverse == 'fallback' and not direct):
         try:
-            with connect(root / f'{opposite}.reverse.sqlite3') as conn:
+            with connect(resource_path(root, str(Path(directory) / f'{opposite}.reverse.sqlite3'))) as conn:
                 key = normalize(' '.join(word.split())).casefold()
                 rows = conn.execute('''SELECT DISTINCT written_rep, lexentry, sense, score, importance
                     FROM reverse_entry WHERE target = ? ORDER BY importance DESC, score DESC''', (key,)).fetchall()
@@ -88,15 +90,15 @@ def wikdict(root, word, source, target, reverse):
             result['reverse_status'] = 'ok' if result['reverse'] else 'not_found'
             if result['reverse']:
                 result['status'] = 'ok'
-        except (sqlite3.Error, OSError):
+        except (sqlite3.Error, OSError, ConfigurationError, RuntimeError):
             result['reverse_status'] = 'unavailable'
             if not direct:
                 result['status'] = 'unavailable'
     return result
 
 
-def mueller(root, word):
-    with connect(root / 'mueller.sqlite3') as conn:
+def mueller(root, word, filename='mueller.sqlite3'):
+    with connect(resource_path(root, filename)) as conn:
         rows = conn.execute('SELECT word, content FROM article WHERE normalized = ? ORDER BY id', (word.casefold(),)).fetchall()
     return {'source': 'mueller', 'status': 'ok' if rows else 'not_found',
             'articles': [dict(row) for row in rows]}

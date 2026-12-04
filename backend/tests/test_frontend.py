@@ -10,4 +10,4 @@ def test_frontend(api):
         assert api.get('/ui/'+name).status_code==200
     assert api.get('/ui/main.py').status_code==404
     assert api.get('/ui/%2e%2e/main.py').status_code==404
-    assert api.get('/api/v1/health').json()['version']=='0.5.0'
+    assert api.get('/api/v1/health').json()['version']=='0.6.0-dev'
