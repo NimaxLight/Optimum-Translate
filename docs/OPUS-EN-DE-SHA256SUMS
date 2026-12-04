@@ -1,0 +1,6 @@
+8f6496adfc930cbfecbe8281112197705c488fab47d34b4829b06d7f478909af  models/opus-mt/en-de-int8/config.json
+2dc48eafa643cca508d3d21a192ab9e62b7e84aca877758cabf97180bf4ad3ac  models/opus-mt/en-de-int8/generation_config.json
+3cad348e65aa400a0fce83b2b89a876030092e108ebc5a824ac1def6c76957b2  models/opus-mt/en-de-int8/model.bin
+fa4c8d666c582ad39892a2ae5d4ded1b0ddde4b49dc784a7fcbd73940f9fa13e  models/opus-mt/en-de-int8/shared_vocabulary.json
+678f2a1177d8389f67b66299762dcc4fc567e89b07e212ba91b0c56daecf47ce  models/opus-mt/en-de-int8/source.spm
+bbd1f495eea99c8e21ae086d9146e0fa7b096c3dfdd9ba07ab8b631889df5c9b  models/opus-mt/en-de-int8/target.spm
