@@ -18,6 +18,7 @@ ERRORS = {
     413: (422, 'engine_input_too_long', 'DeepL request is too large.'),
     414: (422, 'engine_input_too_long', 'DeepL request is too large.'),
     429: (429, 'engine_rate_limited', 'DeepL rate limit reached.'),
+    451: (451, 'engine_region_restricted', 'DeepL is unavailable in this region.'),
     456: (429, 'engine_quota_exceeded', 'DeepL character or cost-control limit reached.'),
     504: (504, 'engine_timeout', 'DeepL request timed out; usage may have been counted.'),
 }

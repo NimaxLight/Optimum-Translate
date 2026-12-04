@@ -150,6 +150,7 @@ def test_http_request(monkeypatch, plan):
 @pytest.mark.parametrize('upstream,status,code', [
     (400, 422, 'engine_request_rejected'), (403, 503, 'engine_auth_failed'),
     (413, 422, 'engine_input_too_long'), (429, 429, 'engine_rate_limited'),
+    (451, 451, 'engine_region_restricted'),
     (456, 429, 'engine_quota_exceeded'), (302, 502, 'engine_unavailable'),
     (500, 502, 'engine_unavailable'), (504, 504, 'engine_timeout'),
 ])
