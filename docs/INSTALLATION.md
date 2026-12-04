@@ -1,14 +1,16 @@
-# Подготовка окружения 0.5.0
+# Подготовка окружения 0.6.0
 
 Это инструкция запуска с подготовленными ресурсами, а не полный установщик с нуля. Независимое развёртывание в Ubuntu 24.04 / WSL2 проверено 03–04.12.2026; самостоятельная подготовка NLLB описана ниже. Целевое окружение — Linux, Docker Engine и Docker Compose v2, обычное соответствие UID/GID хоста и контейнеров. Порты 8100 и 8099 на loopback должны быть свободны. Исходники можно разместить в произвольном каталоге; ниже команды выполняются из корня проекта.
 
-## Необходимые данные
+## Профиль и необходимые данные
+
+По умолчанию используется Standard. Для Extended подготовьте дополнительные OPUS EN→DE и WikDict EN↔DE по [CONFIGURATION.md](CONFIGURATION.md) и [EXTENSIBILITY.md](EXTENSIBILITY.md), затем скопируйте пример в config/registry.toml. Python 3.11+ нужен для TOML-утилит (целевой Python 3.12). DeepL уже объявлен в обоих реестрах; без ключа не активируется. При необходимости создайте приватный .env по .env.example ([DEEPL.md](DEEPL.md)).
 
 Создайте `models/` и `dictionaries/`. Источники указаны в [MODELS.md](MODELS.md).
 
-- `models/HY-MT1.5-1.8B-Q4_K_M.gguf` — точные веса Hunyuan.
+- `models/HY-MT1.5-1.8B-Q4_K_M.gguf` — [точный файл Tencent](https://huggingface.co/tencent/HY-MT1.5-1.8B-GGUF/blob/0d49e6cb9e01f6c0896186fc3c6f261cac94f9dd/HY-MT1.5-1.8B-Q4_K_M.gguf); SHA-256 совпадает с RESOURCE-SHA256SUMS.
 - `models/opus-mt/en-ru-int8/` и `models/opus-mt/ru-en-int8/` — CTranslate2 INT8, включая `model.bin`, конфигурацию, словарь модели, `source.spm`, `target.spm`, `generation_config.json`. Сохранён Dockerfile конвертера, но точная команда и ревизии исходных весов ещё требуют фиксации.
-- `dictionaries/en-ru.sqlite3`, `dictionaries/ru-en.sqlite3`, соответствующие `.reverse.sqlite3` и `mueller.sqlite3`. После получения оригинальных баз WikDict запустите `python3 build-dictionary-index.py` из корня. Для Мюллера извлеките Debian-пакет `mueller7-dict` в `dictionaries/mueller/` и выполните `python3 build-mueller.py`.
+- `dictionaries/en-ru.sqlite3`, `dictionaries/ru-en.sqlite3`, соответствующие `.reverse.sqlite3` и `mueller.sqlite3`. После получения оригинальных баз WikDict проверьте план через `python3 build-dictionary-index.py --dry-run`, затем при необходимости запустите `python3 build-dictionary-index.py` из корня. Для Мюллера извлеките Debian-пакет `mueller7-dict` в `dictionaries/mueller/` и выполните `python3 build-mueller.py`.
 - Внешний Docker-том `optimum-translate-nllb-cache` с полным HF-кэшем NLLB. Создайте и заполните том по разделу [Самостоятельная подготовка NLLB](#самостоятельная-подготовка-nllb) либо из доверенной копии (см. [RESTORE.md](RESTORE.md)); пустого тома недостаточно, модель запускается в offline-режиме.
 
 Доступ на чтение к данным должен быть у пользователей соответствующих контейнеров. Не включайте секреты и полученные данные в Git.
@@ -32,6 +34,8 @@ sudo docker compose -f compose.heavy.yaml -p optimum-translate-heavy pull
 Сверьте полученные digest с документацией. При недоступности закреплённого образа не подменяйте его изменяемым тегом без повторных испытаний.
 
 ## Runtime и запуск
+
+Перед стартом проверьте реестр и ресурсы: `python3 build-dictionary-index.py --dry-run`. При наличии эталонной копии используйте манифесты в DEPENDENCIES.md. Не перестраивайте индексы без необходимости. При миграции с 0.5.0 см. [RESTORE.md](RESTORE.md).
 
 На остановленном новом окружении:
 
@@ -62,9 +66,9 @@ curl -fsS http://127.0.0.1:8100/api/v1/health
 
 ## Что ещё нужно для установки с нуля
 
-Подтверждение точного источника Hunyuan, исходные ревизии OPUS, команды подготовки OPUS, проверка доступности остальных эталонных registry digest, фиксация базовых образов и транзитивных зависимостей, проверка лицензий и испытание на чистом Linux-хосте. Эти сведения нельзя достоверно восстановить только из текущего архива исходников.
+Исходные ревизии OPUS EN↔RU, команды подготовки этих моделей, проверка доступности остальных эталонных registry digest, фиксация базовых образов и транзитивных зависимостей, проверка лицензий и испытание на чистом Linux-хосте. Эти сведения нельзя достоверно восстановить только из текущего архива исходников.
 
-Эталонные ID образов и SHA-256 полученных данных зафиксированы в [DEPENDENCIES.md](DEPENDENCIES.md) и `RESOURCE-SHA256SUMS`. Ревизия рабочего NLLB подтверждена, восемь контрольных сумм — в `NLLB-SHA256SUMS`. Загрузка NLLB из Hugging Face и чтение кэша в offline-режиме проверены. Исходные ревизии OPUS, точное происхождение Hunyuan и полная установка всех ресурсов с нуля ещё требуют проверки.
+Эталонные ID образов и SHA-256 полученных данных зафиксированы в [DEPENDENCIES.md](DEPENDENCIES.md) и `RESOURCE-SHA256SUMS`. Ревизия рабочего NLLB подтверждена, восемь контрольных сумм — в `NLLB-SHA256SUMS`. Загрузка NLLB из Hugging Face и чтение кэша в offline-режиме проверены. Исходные ревизии OPUS EN↔RU и полная установка всех ресурсов с нуля ещё требуют проверки. Для EN→DE процедура конвертации описана в EXTENSIBILITY.md; SHA-256 Hunyuan совпадает с опубликованным SHA-256 точной ревизии Tencent.
 
 ## Самостоятельная подготовка NLLB
 
