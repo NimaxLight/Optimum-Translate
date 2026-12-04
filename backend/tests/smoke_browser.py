@@ -34,7 +34,7 @@ def start(browser, catalog, fail=False):
         const data=options?.body?JSON.parse(options.body):null;let value,status=200;
         if(path.endsWith('/health'))value={version:'0.6.0-dev'};
         else if(path.endsWith('/engines')){if(fail)throw Error('offline');value=catalog;}
-        else if(path.endsWith('/translate')){requests.push(data);if(data.engine==='google'){status=429;value={detail:{code:'engine_rate_limited'}};}else value={translation:'<img src=x onerror=alert(1)> Привет, мир',elapsed_ms:600,examples:data.engine==='reverso'?[{source:'give up',target:'сдаваться'}]:[]};}
+        else if(path.endsWith('/translate')){requests.push(data);if(data.engine==='google'){status=429;value={detail:{code:'engine_rate_limited'}};}else value={translation:'<img src=x onerror=alert(1)> Привет, мир',elapsed_ms:600,details:data.engine==='deepl'?{transport:'direct',proxy_fallback:true,billed_characters:5}:{},examples:data.engine==='reverso'?[{source:'give up',target:'сдаваться'}]:[]};}
         else if(path.endsWith('/dictionary')){requests.push(data);value={results:data.sources.map(source=>({source,status:'ok',direct:[{translations:['кобы́ла'],sense:'female horse'}],elapsed_ms:10}))};}
         else if(path.endsWith('/unload')){loaded=false;value={state:'unloaded'};}
         else if(path.endsWith('/local-models'))value={busy:false,models:catalog.translators.filter(e=>e.managed).map(e=>({engine:e.id,mode:'on_demand',state:loaded?'loaded':'unloaded',idle_seconds:60}))};
@@ -159,6 +159,8 @@ def quota(browser):
     p.locator('#translate').click()
     expect(p.locator('#progress')).to_have_text('Готово')
     assert p.evaluate('requests.at(-1)')['quota_confirmed'] is True
+    expect(p.locator('#results')).to_contain_text('напрямую (резервный маршрут)')
+    expect(p.locator('#results')).to_contain_text('учтено символов: 5')
     p.locator('#compare').check()
     expect(p.locator('#compare-list input[value=deepl]')).not_to_be_checked()
     expect(p.locator('#translate')).to_be_disabled()

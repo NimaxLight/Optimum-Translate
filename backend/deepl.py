@@ -1,11 +1,8 @@
 """Official DeepL text API; one explicit request, never retry or redirect."""
-import http.client
 import json
-import socket
-import urllib.error
-import urllib.request
 
-from mozhi import EngineError, NoRedirect
+from mozhi import EngineError
+import transport
 
 ENDPOINTS = {'free': 'https://api-free.deepl.com/v2/translate',
              'pro': 'https://api.deepl.com/v2/translate'}
@@ -24,30 +21,23 @@ ERRORS = {
 }
 
 
-def translate(plan, key, source, target, text):
+def translate(plan, key, source, target, text, *, transport_name=None):
     body = json.dumps({'text': [text], 'source_lang': source, 'target_lang': target,
                        'show_billed_characters': True}, ensure_ascii=False).encode('utf-8')
     if len(body) > 128 * 1024:
         raise EngineError(422, 'engine_input_too_long', 'DeepL request is too large.')
-    request = urllib.request.Request(ENDPOINTS[plan], data=body, method='POST', headers={
+    headers = {
         'Authorization': 'DeepL-Auth-Key ' + key, 'Content-Type': 'application/json',
-        'Accept': 'application/json', 'User-Agent': 'OptimumTranslate/0.6'})
-    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
+        'Accept': 'application/json', 'User-Agent': 'OptimumTranslate/0.6'}
     try:
-        with opener.open(request, timeout=TIMEOUT) as response:
-            raw = response.read(MAX_RESPONSE + 1)
-    except urllib.error.HTTPError as error:
-        status = error.code
-        error.close()
-        raise EngineError(*ERRORS.get(status, (502, 'engine_unavailable', 'DeepL request failed.'))) from None
-    except (TimeoutError, socket.timeout):
-        raise EngineError(504, 'engine_timeout', 'DeepL request timed out; usage may have been counted.') from None
-    except urllib.error.URLError as error:
-        if isinstance(error.reason, TimeoutError):
-            raise EngineError(504, 'engine_timeout', 'DeepL request timed out; usage may have been counted.') from None
-        raise EngineError(502, 'engine_unavailable', 'Unable to reach DeepL.') from None
-    except (OSError, http.client.HTTPException):
-        raise EngineError(502, 'engine_unavailable', 'Unable to reach DeepL.') from None
+        route = transport.configuration(transport_name)
+        status, raw, details = transport.https_request(
+            ENDPOINTS[plan], 'POST', body, headers, route=route, timeout=TIMEOUT,
+            max_response=MAX_RESPONSE)
+    except transport.TransportError as error:
+        raise EngineError(error.status, error.code, error.message) from None
+    if status != 200:
+        raise EngineError(*ERRORS.get(status, (502, 'engine_unavailable', 'DeepL request failed.')))
     try:
         if len(raw) > MAX_RESPONSE:
             raise ValueError()
@@ -58,7 +48,7 @@ def translate(plan, key, source, target, text):
         translated = item['text']
         if not isinstance(translated, str) or not translated.strip():
             raise ValueError()
-        details = {}
+        details = dict(details)
         billed = item.get('billed_characters')
         if type(billed) is int and billed >= 0:
             details['billed_characters'] = billed

@@ -5,6 +5,7 @@ from pathlib import Path
 from common.configuration import ConfigurationError, resource_path
 from common.runtime import revision
 import credentials
+import transport
 import deepl
 import dictionaries
 import heavy
@@ -22,7 +23,9 @@ def catalog(registry, root):
     translators = []
     for e in registry.engines.values():
         pairs = e.directions
-        configured = e.enabled and bool(pairs) and (e.adapter != 'deepl' or credentials.api_key(e.settings['credential']) is not None)
+        configured = e.enabled and bool(pairs) and (e.adapter != 'deepl' or (
+            credentials.api_key(e.settings['credential']) is not None and
+            transport.configured(e.settings.get('transport'))))
         translators.append({'id': e.id, 'name': e.name, 'mode': e.mode,
                             'directions': list(pairs), 'declared_directions': list(e.directions),
                             'enabled': e.enabled, 'configured': configured,
@@ -57,7 +60,7 @@ def translate(registry, engine, source, target, text, mozhi_url, opus_root, lock
         if quota_confirmed is not True:
             raise mozhi.EngineError(422, 'quota_confirmation_required', 'Explicit quota confirmation is required.')
         return deepl.translate(engine.settings['plan'], key, registry.languages[source].codes['deepl_source'],
-                               registry.languages[target].codes['deepl_target'], text)
+                               registry.languages[target].codes['deepl_target'], text, transport_name=engine.settings.get('transport'))
     if engine.adapter == 'mozhi':
         provider = engine.settings['provider']
         result = mozhi.translate(mozhi_url, provider, registry.languages[source].mozhi_code(provider, 'source'),

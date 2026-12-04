@@ -19,6 +19,8 @@ services:
       OPUS_ROOT: /run/optimum-opus
       MOZHI_URL: http://127.0.0.1:8099
       OPTIMUM_API_KEY_DEEPL: ${OPTIMUM_API_KEY_DEEPL:-}
+      OPTIMUM_PROXY_DEEPL: ${OPTIMUM_PROXY_DEEPL:-}
+      OPTIMUM_PROXY_FALLBACK_DEEPL: ${OPTIMUM_PROXY_FALLBACK_DEEPL:-false}
     volumes:
       - type: bind
         source: ./common

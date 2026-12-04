@@ -122,9 +122,11 @@ def read_engines(raw, languages):
                 require(languages[source].mozhi_code(provider, 'source') and languages[target].mozhi_code(provider, 'target'),
                         where, 'missing Mozhi language code')
         elif adapter == 'deepl':
-            table(settings, where + '.settings', ('plan', 'credential'))
+            table(settings, where + '.settings', ('plan', 'credential'), ('transport',))
             require(settings['plan'] in ('free', 'pro'), where, 'invalid DeepL plan')
             identifier(settings['credential'], where, CODE)
+            if 'transport' in settings:
+                identifier(settings['transport'], where, CODE)
             require(not examples, where, 'DeepL does not implement context examples')
             require(not flag(entry.get('comparison_default', False), where), where, 'quota engine cannot be selected by default')
             for pair in pairs:

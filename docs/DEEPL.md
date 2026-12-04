@@ -32,6 +32,7 @@ comparison_default = false
 [engines.deepl.settings]
 plan = "free"
 credential = "deepl"
+# transport = "deepl" # optional explicit transport profile
 ```
 
 Для Pro указать plan = "pro"; для новых направлений добавить их явно и указать корректные коды исходного и целевого языков. Для EN↔DE после регистрации кодов допустимо расширить directions, но это требует отдельного реального испытания. Произвольный URL, API-ключ в TOML, context_examples=true и comparison_default=true отклоняются валидатором.
@@ -48,11 +49,14 @@ POST /api/v1/translate для DeepL требует дополнительное 
 
 UI помечает quota-движки, не выбирает их автоматически, исключает из автоматического начального сравнения, сбрасывает отметку при смене направления и требует подтверждения перед каждым запросом или группой сравнения с таким движком. Отказ от подтверждения отменяет весь запуск. Это защита от случайного расхода, а не авторизация или финансовая гарантия. Пользователь API отвечает за явное подтверждение.
 
-POST на фиксированный официальный HTTPS endpoint: api-free.deepl.com/v2/translate или api.deepl.com/v2/translate. Authorization: DeepL-Auth-Key <key>; тело JSON с text, source_lang, target_lang, show_billed_characters. Проверка TLS стандартная; без редиректов и системного HTTP proxy. Один запрос, без автоматического retry или fallback. Сохраняется ограничение приложения 1500 символов и размер ответа 1 МиБ. Если поставщик вернул billed_characters, он доступен в details и отображается в UI.
+POST на фиксированный официальный HTTPS endpoint: api-free.deepl.com/v2/translate или api.deepl.com/v2/translate. Authorization: DeepL-Auth-Key <key>; тело JSON с text, source_lang, target_lang, show_billed_characters. Проверка TLS стандартная; без редиректов и системных HTTP proxy. Один API-запрос, без автоматической повторной отправки. Опциональный явный сетевой транспорт может переключить маршрут до отправки API-запроса, см. [TRANSPORT.md](TRANSPORT.md). Сохраняется ограничение приложения 1500 символов и размер ответа 1 МиБ. Если поставщик вернул billed_characters, он доступен в details и отображается в UI.
 
 | Ситуация | API Optimum Translate |
 |---|---|
 | Нет ключа | 503 engine_not_configured |
+| Некорректный транспорт | 503 engine_transport_invalid |
+| Недоступный прокси / отказ CONNECT | 502 engine_proxy_unavailable |
+| Ошибка TLS | 502 engine_tls_failed |
 | Нет подтверждения | 422 quota_confirmation_required |
 | Ошибка ключа/доступа 401/403 | 503 engine_auth_failed |
 | Ограничение запросов 429 | 429 engine_rate_limited |

@@ -1,7 +1,5 @@
 """Offline tests for official DeepL integration and explicit quota consent."""
-import io
 import json
-from urllib.error import HTTPError, URLError
 
 import pytest
 
@@ -11,6 +9,7 @@ from test_registry_api import configure
 import main
 import credentials
 import deepl
+import transport
 
 
 def add_deepl(raw, plan='free'):
@@ -67,7 +66,8 @@ def test_success(api, monkeypatch, plan):
     configure(monkeypatch, lambda raw: add_deepl(raw, plan))
     monkeypatch.setenv('OPTIMUM_API_KEY_DEEPL', 'dummy:fx')
     calls = []
-    def fake(*args):
+    def fake(*args, transport_name=None):
+        assert transport_name is None
         calls.append(args)
         return {'translation': 'Привет', 'examples': [], 'details': {'billed_characters': 5}}
     monkeypatch.setattr(deepl, 'translate', fake)
@@ -102,6 +102,7 @@ def test_disabled_and_unsupported(api, monkeypatch):
     lambda r: r['engines']['deepl']['settings'].update(plan='other'),
     lambda r: r['engines']['deepl']['settings'].update(credential='../key'),
     lambda r: r['engines']['deepl']['settings'].update(url='https://example.com'),
+    lambda r: r['engines']['deepl']['settings'].update(transport='http://localhost:10818'),
     lambda r: r['engines']['deepl']['settings'].update(api_key='dummy'),
     lambda r: r['engines']['deepl'].update(comparison_default=True),
     lambda r: r['engines']['deepl'].update(context_examples=True),
@@ -122,29 +123,57 @@ def test_bad_credentials(monkeypatch, value):
     assert credentials.api_key('../deepl') is None
 
 
-class FakeOpener:
-    def __init__(self, response=None, error=None):
+def test_transport_configuration(api, monkeypatch):
+    def change(raw):
+        add_deepl(raw)
+        raw['engines']['deepl']['settings']['transport'] = 'deepl'
+    configure(monkeypatch, change)
+    monkeypatch.setenv('OPTIMUM_API_KEY_DEEPL', 'dummy:fx')
+    monkeypatch.setenv('OPTIMUM_PROXY_DEEPL', 'http://127.0.0.1:10818')
+    monkeypatch.setenv('OPTIMUM_PROXY_FALLBACK_DEEPL', 'true')
+    calls = []
+    def fake(url, method, body, headers, **options):
+        calls.append(options['route'])
+        return 200, b'{"translations":[{"text":"Hello"}]}', {'transport': 'direct', 'proxy_fallback': True}
+    monkeypatch.setattr(transport, 'https_request', fake)
+    assert catalog(api)['configured']
+    assert calls == []
+    r = request(api, quota_confirmed=True)
+    assert r.status_code == 200 and r.json()['details'] == {'transport': 'direct', 'proxy_fallback': True}
+    assert calls == [transport.Route(('127.0.0.1', 10818), True)]
+    monkeypatch.setenv('OPTIMUM_PROXY_DEEPL', 'invalid')
+    assert not catalog(api)['configured']
+    r = request(api, quota_confirmed=True)
+    assert r.status_code == 503 and r.json()['detail']['code'] == 'engine_transport_invalid'
+    assert len(calls) == 1
+
+
+class FakeTransport:
+    def __init__(self, response=None, status=200, error=None):
         self.response = response
+        self.status = status
         self.error = error
         self.calls = []
-    def open(self, request, timeout):
-        self.calls.append((request, timeout))
+    def __call__(self, url, method, body, headers, **options):
+        self.calls.append((url, method, body, headers, options))
         if self.error is not None:
             raise self.error
-        return io.BytesIO(self.response)
+        return self.status, self.response, {'transport': 'direct', 'proxy_fallback': False}
 
 
 @pytest.mark.parametrize('plan', ['free', 'pro'])
 def test_http_request(monkeypatch, plan):
-    op = FakeOpener(json.dumps({'translations': [{'text': 'Привет', 'billed_characters': 5}]}).encode())
-    monkeypatch.setattr(deepl.urllib.request, 'build_opener', lambda *args: op)
-    assert deepl.translate(plan, 'dummy:fx', 'EN', 'RU', 'Hello')['details']['billed_characters'] == 5
+    op = FakeTransport(json.dumps({'translations': [{'text': 'Привет', 'billed_characters': 5}]}).encode())
+    monkeypatch.setattr(transport, 'https_request', op)
+    assert deepl.translate(plan, 'dummy:fx', 'EN', 'RU', 'Hello')['details'] == {
+        'billed_characters': 5, 'transport': 'direct', 'proxy_fallback': False}
     assert len(op.calls) == 1
-    req, timeout = op.calls[0]
-    assert req.full_url == deepl.ENDPOINTS[plan] and timeout == deepl.TIMEOUT
-    assert req.get_method() == 'POST'
-    assert req.get_header('Authorization') == 'DeepL-Auth-Key dummy:fx'
-    assert json.loads(req.data) == {'text': ['Hello'], 'source_lang': 'EN', 'target_lang': 'RU', 'show_billed_characters': True}
+    url, method, body, headers, options = op.calls[0]
+    assert url == deepl.ENDPOINTS[plan] and options['timeout'] == deepl.TIMEOUT
+    assert options['route'] == transport.Route()
+    assert method == 'POST'
+    assert headers['Authorization'] == 'DeepL-Auth-Key dummy:fx'
+    assert json.loads(body) == {'text': ['Hello'], 'source_lang': 'EN', 'target_lang': 'RU', 'show_billed_characters': True}
 
 
 @pytest.mark.parametrize('upstream,status,code', [
@@ -157,8 +186,8 @@ def test_http_request(monkeypatch, plan):
 def test_upstream_errors(api, monkeypatch, upstream, status, code):
     configure(monkeypatch, add_deepl)
     monkeypatch.setenv('OPTIMUM_API_KEY_DEEPL', 'dummy:fx')
-    op = FakeOpener(error=HTTPError('https://api.deepl.com', upstream, 'dummy:fx', {}, io.BytesIO(b'dummy:fx')))
-    monkeypatch.setattr(deepl.urllib.request, 'build_opener', lambda *args: op)
+    op = FakeTransport(b'dummy:fx', status=upstream)
+    monkeypatch.setattr(transport, 'https_request', op)
     r = request(api, quota_confirmed=True)
     assert r.status_code == status and r.json()['detail']['code'] == code
     assert 'dummy:fx' not in r.text and len(op.calls) == 1
@@ -167,25 +196,22 @@ def test_upstream_errors(api, monkeypatch, upstream, status, code):
 @pytest.mark.parametrize('raw', [b'not-json', b'{}', b'{"translations":[]}',
                                  b'{"translations":[{"text":" "}]}', b'x'*(deepl.MAX_RESPONSE+1)])
 def test_bad_response(monkeypatch, raw):
-    op = FakeOpener(raw)
-    monkeypatch.setattr(deepl.urllib.request, 'build_opener', lambda *args: op)
+    op = FakeTransport(raw)
+    monkeypatch.setattr(transport, 'https_request', op)
     with pytest.raises(deepl.EngineError) as err:
         deepl.translate('free', 'dummy:fx', 'EN', 'RU', 'Hello')
     assert err.value.code == 'invalid_engine_response' and len(op.calls) == 1
 
 
-@pytest.mark.parametrize('error,code', [
-    (TimeoutError(), 'engine_timeout'), (URLError(TimeoutError()), 'engine_timeout'),
-    (URLError('secret dummy:fx'), 'engine_unavailable')
+@pytest.mark.parametrize('status,code', [
+    (504, 'engine_timeout'), (502, 'engine_unavailable'),
+    (502, 'engine_proxy_unavailable'), (502, 'engine_tls_failed')
 ])
-def test_network_failure(monkeypatch, error, code):
-    op = FakeOpener(error=error)
-    monkeypatch.setattr(deepl.urllib.request, 'build_opener', lambda *args: op)
+def test_network_failure(monkeypatch, status, code):
+    op = FakeTransport(error=transport.TransportError(status, code, 'Safe transport error.'))
+    monkeypatch.setattr(transport, 'https_request', op)
     with pytest.raises(deepl.EngineError) as err:
         deepl.translate('free', 'dummy:fx', 'EN', 'RU', 'Hello')
-    assert err.value.code == code and 'dummy:fx' not in str(err.value)
+    assert err.value.status == status and err.value.code == code
+    assert 'dummy:fx' not in str(err.value)
     assert len(op.calls) == 1
-
-
-def test_redirect_policy():
-    assert deepl.NoRedirect().redirect_request(None, None, 302, '', {}, 'https://example.com') is None
