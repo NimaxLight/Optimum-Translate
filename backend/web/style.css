@@ -8,3 +8,12 @@
 .input-area > #text:focus {
     outline: none;
 }
+
+/* Registry-driven controls */
+.language-bar > label{min-width:0}
+.dict-sources{display:flex;align-items:center;gap:12px;flex-wrap:wrap;min-width:0}
+.dict-options > label:last-child{margin-left:auto}
+.check:has(input:disabled){opacity:.55}
+.check{overflow-wrap:anywhere;min-width:0}
+.check input{flex-shrink:0}
+@media(max-width:680px){.dict-options > label:last-child{margin-left:0}}
