@@ -1,5 +1,6 @@
 """Browser checks with a mocked API, including registry extension and empty catalog."""
 import json
+import os
 from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
 
@@ -180,7 +181,10 @@ def quota(browser):
 
 if __name__ == '__main__':
     with sync_playwright() as pw:
-        browser = pw.chromium.launch(executable_path='/usr/bin/chromium', args=['--no-sandbox'])
+        # Prefer Playwright-managed Chromium; allow an explicit system browser for CI.
+        executable = os.environ.get('OPTIMUM_CHROMIUM_PATH')
+        options = {'executable_path': executable} if executable else {}
+        browser = pw.chromium.launch(**options, args=['--no-sandbox'])
         try:
             baseline(browser)
             print('Baseline browser smoke passed')
