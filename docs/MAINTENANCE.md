@@ -15,6 +15,18 @@ sudo docker stats --no-stream
 
 При 503 проверить `local-models` (busy, unavailable, disabled) и журналы `sudo docker logs --tail 100 optimum-translate-nllb-managed` и Hunyuan/OPUS соответственно. Проверить права runtime, существование общего lock и тома. Hunyuan в `Up` без healthcheck — норма. Не заменять model.lock при работающих supervisors. При ошибках Mozhi проверить журнал, доступность внешнего провайдера; HTTP 200 не гарантирует качество результата, 429 — лимит. При работе с конфиденциальным текстом не включать отладочную запись запросов.
 
+### Память после выгрузки heavy-модели
+
+Высокое значение docker stats при state=unloaded не обязательно означает оставшийся процесс модели. В cgroups v2 Docker вычитает inactive_file, но активный файловый кэш может учитываться в отображаемой памяти. Для диагностики проверьте docker top и memory.stat, memory.events внутри контейнера. Например:
+
+```bash
+sudo docker top optimum-translate-hunyuan-managed -eo pid,ppid,rss,comm
+sudo docker info --format 'Cgroup version: {{.CgroupVersion}}'
+sudo docker exec optimum-translate-hunyuan-managed sh -c 'cat /sys/fs/cgroup/memory.current /sys/fs/cgroup/memory.stat /sys/fs/cgroup/memory.events'
+```
+
+Команда чтения memory.* рассчитана на cgroups v2. Сравните anon, file, active_file, inactive_file, file_mapped, unevictable и счётчики OOM. В испытании 0.6.0-rc.1 после выгрузки Hunyuan около 1,07 GiB отображалось из-за файлового кэша; процесс llama-server отсутствовал, anon=14,63 MiB, OOM=0. См. EXTENSIBILITY.md. Не очищайте глобальный файловый кэш только ради уменьшения показателя docker stats: чистые файловые страницы обычно освобождаются ядром при необходимости. При наличии процесса модели, росте anon или событиях OOM требуется отдельная диагностика.
+
 ## Управление и обновление
 
 Все команды выполнять из корня своей установки с явным `-f` и `-p`. Например, `sudo docker compose -f compose.heavy.yaml -p optimum-translate-heavy stop hunyuan` отключает Hunyuan до ручного запуска. `MODEL_MODE: disabled` в environment конкретного heavy service запрещает загрузку; `MODEL_IDLE_SECONDS` 1–3600 меняет время выгрузки. Пересоздать только изменённый сервис. OPUS отключается остановкой контейнера; режим always-loaded пока не реализован. Не запускать одновременно старые Compose-проекты моделей.
