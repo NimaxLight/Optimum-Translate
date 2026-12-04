@@ -15,7 +15,7 @@
 
 ## Образы
 
-Восстановите точные версии из проверенной резервной копии либо отдельно получите совместимые образы. Mozhi закреплён по проверенному digest; NLLB и llama.cpp заданы по изменяемым тегам `latest`/`server`. Проверенные digest приведены в [DEPENDENCIES.md](DEPENDENCIES.md). Полная фиксация зависимостей остаётся открытой задачей. Для локальной сборки:
+Восстановите точные версии из проверенной резервной копии либо отдельно получите совместимые образы. Mozhi, NLLB и llama.cpp закреплены по проверенным digest (для 0.6.0). Проверенные digest приведены в [DEPENDENCIES.md](DEPENDENCIES.md). Полная фиксация зависимостей остаётся открытой задачей. Для локальной сборки:
 
 ```bash
 sudo docker build -t optimum/opus-runtime:1.0 ./opus-runtime
@@ -29,7 +29,7 @@ sudo docker compose -f compose.mozhi.yaml -p optimum-translate-mozhi pull
 sudo docker compose -f compose.heavy.yaml -p optimum-translate-heavy pull
 ```
 
-Сверьте полученные digest с документацией; изменившийся тег не гарантирует совместимость.
+Сверьте полученные digest с документацией. При недоступности закреплённого образа не подменяйте его изменяемым тегом без повторных испытаний.
 
 ## Runtime и запуск
 
@@ -74,7 +74,7 @@ curl -fsS http://127.0.0.1:8100/api/v1/health
 sudo docker compose -f compose.heavy.yaml \
   -p optimum-translate-heavy pull nllb
 
-sudo docker image inspect pbusenius/nllb-api:latest \
+sudo docker image inspect pbusenius/nllb-api@sha256:f70a2deca5b1bfa02b6e63af006fa13d26079ec0cca87a68efa0296502441e36 \
   --format '{{.Id}} {{json .RepoDigests}}'
 
 sudo docker volume create optimum-translate-nllb-cache
@@ -85,7 +85,7 @@ sudo docker run --rm \
   --user 0:0 \
   -v optimum-translate-nllb-cache:/home/user/.cache/huggingface \
   --entrypoint /bin/sh \
-  pbusenius/nllb-api:latest \
+  pbusenius/nllb-api@sha256:f70a2deca5b1bfa02b6e63af006fa13d26079ec0cca87a68efa0296502441e36 \
   -c 'chown "$(id -u user):$(id -g user)" /home/user/.cache/huggingface'
 ```
 
@@ -102,7 +102,7 @@ sudo docker run --rm -i \
   -e HF_HUB_DISABLE_IMPLICIT_TOKEN=1 \
   -v optimum-translate-nllb-cache:/home/user/.cache/huggingface \
   --entrypoint /home/user/.venv/bin/python \
-  pbusenius/nllb-api:latest - <<'PY'
+  pbusenius/nllb-api@sha256:f70a2deca5b1bfa02b6e63af006fa13d26079ec0cca87a68efa0296502441e36 - <<'PY'
 from pathlib import Path
 from huggingface_hub import snapshot_download
 
@@ -134,7 +134,7 @@ sudo docker run --rm \
   -v optimum-translate-nllb-cache:/home/user/.cache/huggingface:ro \
   -v "$PWD/docs/NLLB-SHA256SUMS:/checksums:ro" \
   --entrypoint /bin/sh \
-  pbusenius/nllb-api:latest \
+  pbusenius/nllb-api@sha256:f70a2deca5b1bfa02b6e63af006fa13d26079ec0cca87a68efa0296502441e36 \
   -c 'cd /home/user/.cache/huggingface && sha256sum -c /checksums'
 ```
 

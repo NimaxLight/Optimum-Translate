@@ -27,7 +27,7 @@ x-env: &env
 services:
   nllb:
     <<: *supervisor
-    image: pbusenius/nllb-api:latest
+    image: pbusenius/nllb-api@sha256:f70a2deca5b1bfa02b6e63af006fa13d26079ec0cca87a68efa0296502441e36
     container_name: optimum-translate-nllb-managed
     entrypoint: ["/home/user/.venv/bin/python", "/service/service.py"]
     command: []
@@ -57,7 +57,7 @@ services:
 
   hunyuan:
     <<: *supervisor
-    image: ghcr.io/ggml-org/llama.cpp:server
+    image: ghcr.io/ggml-org/llama.cpp@sha256:df64ba4823d816624f4e14e6e79da6d1f876925905a7a4fb72a1ec868d5b5959
     container_name: optimum-translate-hunyuan-managed
     healthcheck:
       disable: true    
