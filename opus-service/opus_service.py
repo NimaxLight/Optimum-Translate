@@ -10,7 +10,9 @@ import sys
 from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 
-SOCKET = Path('/run/optimum-opus/opus.sock')
+from common.runtime import REVISION_HEADER, load_runtime_registry, select_engine, revision, valid_translation
+
+ROOT = Path('/run/optimum-opus')
 WORKER = Path(__file__).with_name('worker.py')
 MAX_BODY = 16384
 WORKER_TIMEOUT = 25
@@ -52,6 +54,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header('Content-Type', 'application/json')
         self.send_header('Content-Length', str(len(body)))
         self.send_header('Cache-Control', 'no-store')
+        self.send_header(REVISION_HEADER, self.server.revision)
         self.end_headers()
         self.wfile.write(body)
 
@@ -69,15 +72,20 @@ class Handler(BaseHTTPRequestHandler):
             if not 0 < size <= MAX_BODY:
                 raise ValueError()
             req = json.loads(self.rfile.read(size))
-            if not isinstance(req, dict) or set(req) != {'source', 'target', 'text'}:
+            engine = self.server.engine
+            if self.headers.get(REVISION_HEADER) != self.server.revision:
+                return self.send_json(503, {'error':'runtime_config_mismatch'})
+            if not valid_translation(req, engine):
                 raise ValueError()
-            if (req['source'], req['target']) not in (('en','ru'),('ru','en')):
-                raise ValueError()
-            if not isinstance(req['text'], str) or not req['text'].strip() or len(req['text']) > 1500:
-                raise ValueError()
+            if req['revision'] != self.server.revision:
+                return self.send_json(503, {'error':'runtime_config_mismatch'})
+            if not engine.enabled:
+                return self.send_json(503, {'error':'engine_disabled'})
         except (ValueError, UnicodeError, TimeoutError):
             return self.send_json(422, {'error': 'invalid_request', 'message': 'Invalid OPUS-MT request.'})
-        result = run_worker(req)
+        # Worker receives the selected directory from the supervisor snapshot, never from the API.
+        result = run_worker({'source':req['source'], 'target':req['target'], 'text':req['text'],
+                             'model':engine.models[f"{req['source']}-{req['target']}"]})
         if 'error' in result:
             code = result['error']
             if not isinstance(code, str) or code not in ERRORS:
@@ -97,6 +105,9 @@ class Server(socketserver.UnixStreamServer):
 
 
 def main():
+    registry = load_runtime_registry()
+    engine = select_engine(registry, os.environ.get('OPUS_ENGINE', ''), 'opus')
+    SOCKET = ROOT / engine.settings['socket']
     os.umask(0o077)
     if SOCKET.exists() or SOCKET.is_symlink():
         if not stat.S_ISSOCK(SOCKET.lstat().st_mode):
@@ -112,6 +123,8 @@ def main():
             else:
                 raise RuntimeError('OPUS-MT socket is already active')
     with Server(str(SOCKET), Handler) as server:
+        server.engine = engine
+        server.revision = revision(registry, engine)
         os.chmod(SOCKET, 0o600)
         print('OPUS-MT supervisor ready (Unix socket; network disabled by Compose)', flush=True)
         try:

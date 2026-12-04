@@ -17,6 +17,8 @@ from pathlib import Path
 
 import local_http
 from opus import EngineError
+from common.configuration import ConfigurationError, resource_path
+from common.runtime import REVISION_HEADER, load_runtime_registry, select_engine, revision, valid_translation
 
 ENGINE = os.environ.get('MODEL_ENGINE', '')
 IDLE = int(os.environ.get('MODEL_IDLE_SECONDS', '60'))
@@ -27,12 +29,12 @@ MAX_BODY = 16384
 
 
 def settings(engine):
-    if engine == 'nllb-200':
+    if engine.settings['profile'] == 'nllb-api':
         return ([sys.executable, '-c', 'from server import main; main()'],
                 'http://127.0.0.1:49494/', 35)
-    if engine == 'hunyuan-mt':
-        return (['/app/llama-server', '--model', '/models/HY-MT1.5-1.8B-Q4_K_M.gguf',
-                 '--alias', 'hunyuan-mt', '--host', '127.0.0.1', '--port', '8080',
+    if engine.settings['profile'] == 'hunyuan-llama':
+        return (['/app/llama-server', '--model', str(resource_path('/models', engine.settings['model'])),
+                 '--alias', engine.id, '--host', '127.0.0.1', '--port', '8080',
                  '--threads', '2', '--threads-batch', '2', '--ctx-size', '2048',
                  '--batch-size', '256', '--ubatch-size', '128', '--parallel', '1',
                  '--n-gpu-layers', '0', '--temp', '0.7', '--top-k', '20', '--top-p', '0.6',
@@ -42,11 +44,15 @@ def settings(engine):
 
 
 class Model:
-    def __init__(self, engine, lockfile=LOCKFILE, idle=IDLE, mode=MODE):
+    def __init__(self, registry, engine, lockfile=LOCKFILE, idle=IDLE, mode=MODE):
+        self.registry = registry
+        self.definition = select_engine(registry, engine, 'heavy')
+        self.revision = revision(registry, self.definition)
         self.engine = engine
-        self.command, self.ready_url, self.start_timeout = settings(engine)
+        self.profile = self.definition.settings['profile']
+        self.command, self.ready_url, self.start_timeout = settings(self.definition)
         self.lockfile = lockfile
-        self.idle, self.mode = idle, mode
+        self.idle, self.mode = idle, mode if self.definition.enabled else 'disabled'
         self.child = None
         self.lease = None
         self.last = None
@@ -91,7 +97,7 @@ class Model:
     def ready(self):
         try:
             with local_http.OPENER.open(self.ready_url, timeout=1) as r:
-                if self.engine == 'hunyuan-mt':
+                if self.profile == 'hunyuan-llama':
                     return json.loads(r.read(4096)).get('status') == 'ok'
                 return 200 <= r.status < 300
         except urllib.error.HTTPError as e:
@@ -99,7 +105,7 @@ class Model:
             e.close()
             # NLLB has no required root endpoint: an HTTP 404 indicates its HTTP
             # server is accepting requests. Final readiness is the actual POST.
-            return self.engine == 'nllb-200' and status in (301,302,307,308,404,405)
+            return self.profile == 'nllb-api' and status in (301,302,307,308,404,405)
         except (OSError, ValueError, AttributeError):
             return False
 
@@ -141,7 +147,7 @@ class Model:
         load_ms = round((time.perf_counter()-start)*1000,3) if cold else 0
         self.last = None
         try:
-            result = local_http.translate(self.engine, req['source'], req['target'], req['text'])
+            result = local_http.translate(self.registry, self.definition, req['source'], req['target'], req['text'])
         except BaseException:
             # No background inference survives an errored or timed-out request.
             self.unload()
@@ -166,6 +172,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header('Content-Type','application/json')
         self.send_header('Content-Length',str(len(raw)))
         self.send_header('Cache-Control','no-store')
+        self.send_header(REVISION_HEADER, self.server.model.revision)
         self.end_headers(); self.wfile.write(raw)
 
     def do_GET(self):
@@ -176,6 +183,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         model = self.server.model
+        if self.headers.get(REVISION_HEADER) != model.revision:
+            return self.send_json(503, {'error':'runtime_config_mismatch'})
         if self.path == '/unload':
             model.unload()
             return self.send_json(200,model.status())
@@ -186,12 +195,10 @@ class Handler(BaseHTTPRequestHandler):
             if not 0 < size <= MAX_BODY:
                 raise ValueError()
             req = json.loads(self.rfile.read(size))
-            if not isinstance(req,dict) or set(req) != {'source','target','text'}:
+            if not valid_translation(req, model.definition):
                 raise ValueError()
-            if (req['source'],req['target']) not in (('en','ru'),('ru','en')):
-                raise ValueError()
-            if not isinstance(req['text'],str) or not req['text'].strip() or len(req['text']) > 1500:
-                raise ValueError()
+            if req['revision'] != model.revision:
+                return self.send_json(503, {'error':'runtime_config_mismatch'})
         except (ValueError,UnicodeError,TimeoutError):
             return self.send_json(422,{'error':'invalid_request'})
         try:
@@ -218,8 +225,12 @@ def main():
     os.umask(0o007)
     local_http.NLLB_URL = 'http://127.0.0.1:49494/api/translator'
     local_http.HUNYUAN_URL = 'http://127.0.0.1:8080/v1/chat/completions'
-    path = ROOT / f'{ENGINE}.sock'
-    model = Model(ENGINE)
+    registry = load_runtime_registry()
+    model = Model(registry, ENGINE)
+    if model.profile == 'nllb-api' and (os.environ.get('TRANSLATOR_REPOSITORY') != model.definition.settings['repository']
+                                        or os.environ.get('SERVER_PORT') != '49494'):
+        raise ConfigurationError('NLLB deployment does not match registry or runtime port')
+    path = ROOT / model.definition.settings['socket']
     if path.exists() or path.is_symlink():
         if not stat.S_ISSOCK(path.lstat().st_mode):
             raise RuntimeError('Refusing to overwrite non-socket path')

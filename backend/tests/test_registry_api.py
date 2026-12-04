@@ -4,7 +4,7 @@ import tomllib
 from pathlib import Path
 
 from common.configuration import parse_registry
-from test_api import api
+from test_api import api, opus_service, managed_models, local_upstream
 import main
 
 CONFIG = Path(__file__).resolve().parents[2] / 'config' / 'registry.toml'
@@ -63,27 +63,6 @@ def test_disabled_engine(api, monkeypatch):
     assert not entry['enabled'] and not entry['configured']
 
 
-def test_local_runtime_boundary(api, monkeypatch):
-    def change(raw):
-        raw['languages']['de'] = {'name': 'German', 'native_name': 'Deutsch', 'codes': {'nllb': 'deu_Latn'}}
-        raw['engines']['opus-mt']['directions'].append('en-de')
-        raw['engines']['opus-mt']['models']['en-de'] = 'en-de-int8'
-        raw['engines']['nllb-200']['directions'].append('en-de')
-        raw['engines']['hunyuan-mt']['settings']['model'] = 'another.gguf'
-    configure(monkeypatch, change)
-    def forbidden(*args):
-        raise AssertionError('incompatible runtime called')
-    for module in (main.mozhi, main.opus, main.heavy):
-        monkeypatch.setattr(module, 'translate', forbidden)
-    for engine, target in (('opus-mt', 'de'), ('nllb-200', 'de'), ('hunyuan-mt', 'ru')):
-        r = post(api, engine, target=target)
-        assert r.status_code == 503 and r.json()['detail']['code'] == 'engine_unavailable'
-    entries = {e['id']: e for e in api.get('/api/v1/engines').json()['translators']}
-    assert entries['opus-mt']['directions'] == ['en-ru', 'ru-en']
-    assert entries['opus-mt']['declared_directions'][-1] == 'en-de'
-    assert not entries['hunyuan-mt']['configured']
-
-
 def test_dictionary_extension_and_disable(api, monkeypatch):
     (main.ROOT / 'extra').mkdir()
     shutil.copyfile(main.ROOT / 'en-ru.sqlite3', main.ROOT / 'extra/en-ru.sqlite3')
@@ -113,3 +92,72 @@ def test_dictionary_symlink_escape(api, tmp_path):
         assert r['status'] == 'unavailable'
         entry = next(d for d in api.get('/api/v1/engines').json()['dictionaries'] if d['id'] == 'mueller')
         assert entry['files_present'] == {'en-ru': False}
+
+
+def add_german(raw):
+    raw['languages']['de'] = {'name': 'German', 'native_name': 'Deutsch',
+                              'codes': {'nllb': 'deu_Latn', 'hunyuan': 'German'}}
+
+
+def test_opus_runtime_extension(api, monkeypatch, request):
+    def change(raw):
+        add_german(raw)
+        engine = raw['engines']['opus-mt']
+        engine['directions'].append('en-de')
+        engine['models']['en-de'] = 'custom-german'
+        engine['settings']['socket'] = 'custom.sock'
+    configure(monkeypatch, change)
+    request.getfixturevalue('opus_service')
+    r = post(api, 'opus-mt', target='de')
+    assert r.status_code == 200 and r.json()['details']['model'] == 'custom-german'
+    assert post(api, 'opus-mt', source='de', target='en').status_code == 422
+    e = next(e for e in api.get('/api/v1/engines').json()['translators'] if e['id'] == 'opus-mt')
+    assert 'en-de' in e['directions'] and e['configured']
+
+
+def test_opus_runtime_mismatch(api, opus_service, monkeypatch):
+    configure(monkeypatch, lambda raw: raw['engines']['opus-mt']['models'].update({'en-ru': 'changed'}))
+    r = post(api, 'opus-mt')
+    assert r.status_code == 503 and r.json()['detail']['code'] == 'runtime_config_mismatch'
+
+
+def custom_heavy(raw):
+    add_german(raw)
+    nllb = raw['engines'].pop('nllb-200')
+    nllb['directions'].append('en-de')
+    nllb['settings']['socket'] = 'custom-heavy.sock'
+    raw['engines']['nllb-custom'] = nllb
+    raw['engines']['hunyuan-mt']['directions'].append('en-de')
+
+
+def test_heavy_runtime_extension(api, monkeypatch, request):
+    configure(monkeypatch, custom_heavy)
+    models = request.getfixturevalue('managed_models')
+    r = post(api, 'nllb-custom', target='de')
+    assert r.status_code == 200 and models['nllb-custom'].child is not None
+    r = post(api, 'hunyuan-mt', target='de')
+    assert r.status_code == 200 and models['nllb-custom'].child is None
+    assert models['hunyuan-mt'].child is not None
+    r = api.post('/api/v1/local-models/hunyuan-mt/unload')
+    assert r.status_code == 200 and models['hunyuan-mt'].child is None
+
+
+def test_heavy_profile_language_mapping(api, local_upstream, monkeypatch):
+    configure(monkeypatch, custom_heavy)
+    assert post(api, 'nllb-custom', target='de').status_code == 200
+    assert local_upstream[-1][1]['target'] == 'deu_Latn'
+    assert post(api, 'hunyuan-mt', target='de').status_code == 200
+    assert 'into German,' in local_upstream[-1][1]['messages'][0]['content']
+
+
+def test_heavy_runtime_mismatch(api, managed_models, monkeypatch):
+    configure(monkeypatch, lambda raw: raw['engines']['nllb-200']['settings'].update(repository='example/changed'))
+    r = post(api, 'nllb-200')
+    assert r.status_code == 503 and r.json()['detail']['code'] == 'runtime_config_mismatch'
+    assert all(m.child is None for m in managed_models.values())
+    status = {m['engine']: m['state'] for m in api.get('/api/v1/local-models').json()['models']}
+    assert status['nllb-200'] == 'unavailable'
+    # A mismatched peer cannot be silently ignored during switching.
+    r = post(api, 'hunyuan-mt')
+    assert r.status_code == 503 and r.json()['detail']['code'] == 'runtime_config_mismatch'
+    assert all(m.child is None for m in managed_models.values())

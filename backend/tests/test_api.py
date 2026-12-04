@@ -12,6 +12,7 @@ from fastapi.testclient import TestClient
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import main
 import local_http
+from common.runtime import revision
 
 @pytest.fixture
 def api(tmp_path, monkeypatch):
@@ -132,7 +133,7 @@ def test_opus_registration(api):
 
 
 def test_opus_unavailable(api, tmp_path, monkeypatch):
-    monkeypatch.setattr(main, 'OPUS_SOCKET', str(tmp_path/'missing.sock'))
+    monkeypatch.setattr(main, 'OPUS_ROOT', tmp_path)
     def no_online(*args):
         pytest.fail('Offline request called Mozhi')
     monkeypatch.setattr(main.mozhi,'translate',no_online)
@@ -150,7 +151,7 @@ def opus_service(tmp_path, monkeypatch):
     # AF_UNIX has a short path limit; use a short temporary directory.
     import tempfile
     with tempfile.TemporaryDirectory(prefix='ot-') as td:
-        path=Path(td)/'s.sock'
+        path=Path(td)/main.REGISTRY.engines['opus-mt'].settings['socket']
         worker=Path(td)/'worker.py'
         worker.write_text('''import json,sys,os,time
 r=json.load(sys.stdin)
@@ -158,12 +159,14 @@ if r['text']=='long': print(json.dumps({'error':'input_token_limit'}))
 elif r['text']=='truncate': print(json.dumps({'error':'output_token_limit'}))
 elif r['text']=='timeout': time.sleep(6)
 elif r['text']=='crash': sys.exit(1)
-else: print(json.dumps({'translation':'Привет' if r['target']=='ru' else 'Hello','details':{'pid':os.getpid()}}))
+else: print(json.dumps({'translation':'Привет' if r['target']=='ru' else 'Hello','details':{'pid':os.getpid(),'model':r['model']}}))
 ''')
         monkeypatch.setattr(service,'WORKER',worker)
         monkeypatch.setattr(service,'WORKER_TIMEOUT',3)
-        monkeypatch.setattr(main,'OPUS_SOCKET',str(path))
+        monkeypatch.setattr(main,'OPUS_ROOT',path.parent)
         with service.Server(str(path),service.Handler) as server:
+            server.engine = main.REGISTRY.engines['opus-mt']
+            server.revision = revision(main.REGISTRY, server.engine)
             thread=threading.Thread(target=server.serve_forever,daemon=True); thread.start()
             try: yield
             finally: server.shutdown(); thread.join()
@@ -294,13 +297,13 @@ class H(BaseHTTPRequestHandler):
 HTTPServer(('127.0.0.1',int(sys.argv[1])),H).serve_forever()
 ''')
         models={}; servers=[]; threads=[]
-        for engine in main.heavy.ENGINES:
+        for engine in (e.id for e in main.REGISTRY.engines.values() if e.managed):
             with socket.socket() as sock:
                 sock.bind(('127.0.0.1',0)); port=sock.getsockname()[1]
-            model=service.Model(engine,lease,idle=1,mode='on_demand')
+            model=service.Model(main.REGISTRY,engine,lease,idle=1,mode='on_demand')
             model.command=[sys.executable,str(worker),str(port)]; model.ready_url=f'http://127.0.0.1:{port}/'; model.start_timeout=4
-            monkeypatch.setattr(local_http,'NLLB_URL' if engine=='nllb-200' else 'HUNYUAN_URL',f'http://127.0.0.1:{port}/translate')
-            server=service.Server(str(root/f'{engine}.sock'),service.Handler); server.model=model
+            monkeypatch.setattr(local_http,'NLLB_URL' if model.profile=='nllb-api' else 'HUNYUAN_URL',f'http://127.0.0.1:{port}/translate')
+            server=service.Server(str(root/model.definition.settings['socket']),service.Handler); server.model=model
             thread=threading.Thread(target=server.serve_forever,kwargs={'poll_interval':0.05},daemon=True); thread.start()
             models[engine]=model; servers.append(server); threads.append(thread)
         try: yield models

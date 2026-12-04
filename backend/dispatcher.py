@@ -1,38 +1,13 @@
-"""Registry-driven backend dispatch; legacy local-runtime bridge until stage 3."""
+"""Registry-driven backend dispatch."""
 import sqlite3
 from pathlib import Path
 
 from common.configuration import ConfigurationError, resource_path
+from common.runtime import revision
 import dictionaries
 import heavy
 import mozhi
 import opus
-
-# Temporary compatibility boundary: the 0.5.0 supervisors cannot yet read TOML.
-LEGACY_PAIRS = ('en-ru', 'ru-en')
-LEGACY_HEAVY = {
-    'nllb-200': {'profile': 'nllb-api', 'socket': 'nllb-200.sock',
-                 'repository': 'Adom4600/nllb-200-distilled-600M-ct2-int8'},
-    'hunyuan-mt': {'profile': 'hunyuan-llama', 'socket': 'hunyuan-mt.sock',
-                   'model': 'HY-MT1.5-1.8B-Q4_K_M.gguf'},
-}
-
-
-def runtime_directions(registry, engine):
-    if engine.adapter == 'mozhi':
-        return engine.directions
-    if engine.adapter == 'opus':
-        if engine.id != 'opus-mt' or engine.settings['socket'] != 'opus.sock':
-            return ()
-        return tuple(p for p in engine.directions
-                     if p in LEGACY_PAIRS and engine.models[p] == p + '-int8')
-    if engine.settings != LEGACY_HEAVY.get(engine.id):
-        return ()
-    code, expected = (('nllb', {'en': 'eng_Latn', 'ru': 'rus_Cyrl'})
-                      if engine.id == 'nllb-200' else ('hunyuan', {'en': 'English', 'ru': 'Russian'}))
-    return tuple(p for p in engine.directions if p in LEGACY_PAIRS and
-                 all(registry.languages[l].codes.get(code) == expected[l] for l in p.split('-')))
-
 
 def present(root, relative):
     try:
@@ -44,7 +19,7 @@ def present(root, relative):
 def catalog(registry, root):
     translators = []
     for e in registry.engines.values():
-        pairs = runtime_directions(registry, e)
+        pairs = e.directions
         translators.append({'id': e.id, 'name': e.name, 'mode': e.mode,
                             'directions': list(pairs), 'declared_directions': list(e.directions),
                             'enabled': e.enabled, 'configured': e.enabled and bool(pairs),
@@ -66,14 +41,11 @@ def catalog(registry, root):
                           for l in registry.languages.values()], 'translators': translators, 'dictionaries': sources}
 
 
-def translate(registry, engine, source, target, text, mozhi_url, opus_socket, lock):
+def translate(registry, engine, source, target, text, mozhi_url, opus_root, lock):
     if not engine.enabled:
         raise opus.EngineError(503, 'engine_disabled', 'Translation engine is disabled.')
-    pair = f'{source}-{target}'
     if not engine.supports(source, target):
         raise opus.EngineError(422, 'unsupported_direction', 'Engine does not support this direction.')
-    if pair not in runtime_directions(registry, engine):
-        raise opus.EngineError(503, 'engine_unavailable', 'Direction requires the updated local runtime.')
     if engine.adapter == 'mozhi':
         provider = engine.settings['provider']
         result = mozhi.translate(mozhi_url, provider, registry.languages[source].mozhi_code(provider, 'source'),
@@ -85,8 +57,8 @@ def translate(registry, engine, source, target, text, mozhi_url, opus_socket, lo
         raise opus.EngineError(503, 'engine_busy', 'Another local translation is in progress.')
     try:
         if engine.adapter == 'opus':
-            return opus.translate(opus_socket, source, target, text)
-        return heavy.translate(engine.id, source, target, text)
+            return opus.translate(Path(opus_root) / engine.settings['socket'], source, target, text, revision(registry, engine))
+        return heavy.translate(registry, engine, source, target, text)
     finally:
         lock.release()
 
@@ -109,4 +81,4 @@ def lookup(root, source, word, src, tgt, reverse):
 
 
 def managed_engines(registry):
-    return tuple(e for e in registry.engines.values() if e.managed and runtime_directions(registry, e))
+    return tuple(e for e in registry.engines.values() if e.managed)

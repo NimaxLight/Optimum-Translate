@@ -4,6 +4,8 @@ import sys
 import time
 from pathlib import Path
 
+from common.configuration import ConfigurationError, resource_path
+
 MODELS = Path('/models')
 
 
@@ -11,11 +13,12 @@ def translate(req):
     import ctranslate2
     import sentencepiece as spm
 
-    direction = req['source'] + '-' + req['target']
-    if direction not in ('en-ru', 'ru-en'):
-        return {'error': 'unsupported_direction'}
-    path = MODELS / (direction + '-int8')
-    if not (path / 'model.bin').is_file():
+    try:
+        path = resource_path(MODELS, req['model'])
+        for name in ('model.bin', 'source.spm', 'target.spm', 'generation_config.json'):
+            if not resource_path(MODELS, str(Path(req['model']) / name)).is_file():
+                return {'error': 'model_unavailable'}
+    except (ConfigurationError, OSError, RuntimeError):
         return {'error': 'model_unavailable'}
     start = time.perf_counter()
     source_sp = spm.SentencePieceProcessor(model_file=str(path / 'source.spm'))

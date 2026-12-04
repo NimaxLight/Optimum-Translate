@@ -16,7 +16,7 @@ import heavy
 
 ROOT = Path(os.environ.get('DICTIONARY_DIR', '/dictionaries'))
 MOZHI = os.environ.get('MOZHI_URL', 'http://127.0.0.1:8099')
-OPUS_SOCKET = os.environ.get('OPUS_SOCKET', '/run/optimum-opus/opus.sock')
+OPUS_ROOT = Path(os.environ.get('OPUS_ROOT', '/run/optimum-opus'))
 VERSION = '0.6.0-dev'
 LOCAL_LOCK = threading.Lock()
 REGISTRY = load_registry(os.environ.get('REGISTRY_PATH', str(Path(common.__file__).resolve().parents[1] / 'config' / 'registry.toml')))
@@ -113,7 +113,7 @@ def local_models():
         models = []
         for engine in dispatcher.managed_engines(REGISTRY):
             try:
-                models.append(heavy.status(engine.id))
+                models.append(heavy.status(REGISTRY, engine))
             except opus.EngineError:
                 models.append({'engine':engine.id,'mode':'unknown','state':'unavailable'})
         return {'busy': False, 'models': models}
@@ -128,7 +128,7 @@ def unload_model(engine: str):
     if not LOCAL_LOCK.acquire(blocking=False):
         fail(503, 'engine_busy', 'Another local operation is in progress.')
     try:
-        return heavy.unload(engine)
+        return heavy.unload(REGISTRY, REGISTRY.engines[engine])
     except opus.EngineError as error:
         fail(error.status,error.code,error.message)
     finally:
@@ -142,7 +142,7 @@ def translate(req: TranslateRequest):
     start = time.perf_counter()
     engine = REGISTRY.engines[req.engine]
     try:
-        result = dispatcher.translate(REGISTRY, engine, req.source, req.target, req.text, MOZHI, OPUS_SOCKET, LOCAL_LOCK)
+        result = dispatcher.translate(REGISTRY, engine, req.source, req.target, req.text, MOZHI, OPUS_ROOT, LOCAL_LOCK)
     except (mozhi.EngineError, opus.EngineError) as error:
         fail(error.status, error.code, error.message)
     return {'engine': req.engine, 'source': req.source, 'target': req.target,

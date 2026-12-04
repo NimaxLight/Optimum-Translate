@@ -16,7 +16,7 @@ services:
     environment:
       REGISTRY_PATH: /config/registry.toml
       DICTIONARY_DIR: /dictionaries
-      OPUS_SOCKET: /run/optimum-opus/opus.sock
+      OPUS_ROOT: /run/optimum-opus
       MOZHI_URL: http://127.0.0.1:8099
     volumes:
       - type: bind

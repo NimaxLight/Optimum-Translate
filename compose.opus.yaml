@@ -20,9 +20,24 @@ services:
       PYTHONUNBUFFERED: "1"
       OMP_NUM_THREADS: "2"
       HOME: /tmp
+      PYTHONPATH: /shared
+      REGISTRY_PATH: /config/registry.toml
+      OPUS_ENGINE: opus-mt
     tmpfs:
       - /tmp:size=16m,mode=1777
     volumes:
+      - type: bind
+        source: ./common
+        target: /shared/common
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./config
+        target: /config
+        read_only: true
+        bind:
+          create_host_path: false
       - type: bind
         source: ./opus-service
         target: /app

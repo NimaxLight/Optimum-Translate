@@ -4,6 +4,8 @@ import json
 import socket
 import threading
 
+from common.runtime import REVISION_HEADER
+
 MAX_RESPONSE = 65536
 LOCK = threading.Lock()
 
@@ -30,14 +32,16 @@ class UnixConnection(http.client.HTTPConnection):
         self.sock = sock
 
 
-def translate(path, source, target, text):
+def translate(path, source, target, text, revision):
     if not LOCK.acquire(blocking=False):
         raise EngineError(503, 'engine_busy', 'OPUS-MT is processing another request.')
     conn = UnixConnection(path)
     try:
-        payload = json.dumps({'source': source, 'target': target, 'text': text}, ensure_ascii=False).encode()
-        conn.request('POST', '/translate', body=payload, headers={'Content-Type':'application/json'})
+        payload = json.dumps({'source': source, 'target': target, 'text': text, 'revision': revision}, ensure_ascii=False).encode()
+        conn.request('POST', '/translate', body=payload, headers={'Content-Type':'application/json', REVISION_HEADER: revision})
         response = conn.getresponse()
+        if response.getheader(REVISION_HEADER) != revision:
+            raise EngineError(503, 'runtime_config_mismatch', 'Local runtime configuration differs; restart services.')
         raw = response.read(MAX_RESPONSE+1)
         if len(raw) > MAX_RESPONSE:
             raise ValueError()
@@ -47,6 +51,10 @@ def translate(path, source, target, text):
         if response.status != 200:
             code = data.get('error')
             errors = {
+                'runtime_config_mismatch': (503,'Local runtime configuration differs; restart services.'),
+                'engine_disabled': (503,'Local model is disabled.'),
+                'unsupported_direction': (422,'Unsupported language direction.'),
+                'invalid_request': (422,'Invalid local model request.'),
                 'input_token_limit': (422,'OPUS-MT input exceeds 512 tokens.'),
                 'output_token_limit': (502,'OPUS-MT output may be truncated.'),
                 'empty_translation': (502,'OPUS-MT returned empty translation.'),

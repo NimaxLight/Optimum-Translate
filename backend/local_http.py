@@ -8,8 +8,6 @@ from opus import EngineError
 
 NLLB_URL = 'http://127.0.0.1:8097/api/translator'
 HUNYUAN_URL = 'http://127.0.0.1:8096/v1/chat/completions'
-FLORES = {'en': 'eng_Latn', 'ru': 'rus_Cyrl'}
-LANG_NAMES = {'en': 'English', 'ru': 'Russian'}
 MAX_RESPONSE = 128 * 1024
 
 
@@ -59,13 +57,14 @@ def nonempty(value):
     return value.strip()
 
 
-def translate(engine, source, target, text):
-    if engine == 'nllb-200':
-        data = post(NLLB_URL, {'text': text, 'source': FLORES[source], 'target': FLORES[target]}, 35)
+def translate(registry, engine, source, target, text):
+    profile = engine.settings['profile']
+    if profile == 'nllb-api':
+        data = post(NLLB_URL, {'text': text, 'source': registry.languages[source].codes['nllb'], 'target': registry.languages[target].codes['nllb']}, 35)
         translation = nonempty(data.get('result'))
-    elif engine == 'hunyuan-mt':
-        prompt = f'Translate the following segment into {LANG_NAMES[target]}, without additional explanation.\n\n{text}'
-        data = post(HUNYUAN_URL, {'model': 'hunyuan-mt', 'messages': [{'role': 'user', 'content': prompt}],
+    elif profile == 'hunyuan-llama':
+        prompt = f"Translate the following segment into {registry.languages[target].codes['hunyuan']}, without additional explanation.\n\n{text}"
+        data = post(HUNYUAN_URL, {'model': engine.id, 'messages': [{'role': 'user', 'content': prompt}],
                                   'max_tokens': 512, 'stream': False, 'seed': 42}, 120)
         try:
             choice = data['choices'][0]
