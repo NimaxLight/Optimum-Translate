@@ -1,6 +1,6 @@
 # Extensibility Update — архитектура 0.6.0
 
-Статус: Registry Core, Backend Refactoring, Local Runtime Refactoring и Dynamic UI реализованы. Backend, локальные supervisors и интерфейс используют реестр. Compatibility Checkpoint в WSL2 пройден (31/31); следующий этап — Extensibility Validation. Это промежуточная версия, не релиз.
+Статус: Registry Core, Backend Refactoring, Local Runtime Refactoring и Dynamic UI реализованы. Backend, локальные supervisors и интерфейс используют реестр. Compatibility Checkpoint в WSL2 пройден (31/31), Extensibility Validation пройден (39/39 проверок API и UI); следующий этап — DeepL Integration. Это промежуточная версия, не релиз.
 
 ## Решения
 
@@ -122,3 +122,55 @@ Heavy supervisor выбирает встроенный профиль, а не �
 Ранее для этого этапа разработки зафиксированы 67/67 Python-тестов и три группы браузерных smoke-проверок с имитацией API. Ручная проверка в WSL2 дополняет их фактическим выполнением операций с ресурсами 0.5.0. Она не доказывает отсутствие всех возможных регрессий, совместимость с каждым внешним образом или работоспособность новых языков.
 
 Следующий этап: добавить новый язык, реальные направления и совместимые ресурсы в тестовой конфигурации без изменений Python/JS; сохранить базовую конфигурацию и ресурсы 0.5.0. DeepL пока не реализован. Проверенная конфигурация EN↔RU остаётся точкой отсчёта для расширения.
+
+
+## Extensibility Validation — пройден
+
+Испытания проведены 5 декабря 2026 г. в том же окружении WSL2 на исходниках `d97caa2c1598a23aa7c6db638a41da57643c0cc3` (после Compatibility Checkpoint изменялась только документация). Результаты основаны на журналах и ручных проверках оператора.
+
+### A. Новый язык и существующие движки
+
+В локальной тестовой конфигурации добавлен язык `de`: name German, native_name Deutsch, codes mozhi=de, nllb=deu_Latn, hunyuan=German. Google, Yandex, NLLB-200 и Hunyuan MT получили направления en-de и de-en. Ресурсы и код не изменялись. После согласованного перезапуска выполнены реальные запросы.
+
+| Движок | EN→DE, мс | DE→EN, мс |
+|---|---:|---:|
+| Google | 2320.410 | 624.143 |
+| Yandex | 987.150 | 1142.937 |
+| NLLB-200 | 4448.682 | 381.566 |
+| Hunyuan MT | 4612.470 | 648.151 |
+
+8/8 переводов и 8/8 проверок UI успешны. Тексты: Friendship is an important part of our lives. / Heute ist ein schöner Tag. Все ответы передали исходный смысл. RU↔DE не объявлялось, OPUS на этом этапе не поддерживал DE. Замеры единичные, не сравнительный бенчмарк.
+
+### B. Новый ресурс OPUS-MT
+
+Источник: https://huggingface.co/Helsinki-NLP/opus-mt-en-de , ревизия `c95076622ddb2378f0bbbcd48d80cb65af803099`. SHA-256 исходного pytorch_model.bin: `da068344b1b0c20e6d4a8f77f48e06646b90d679029006b18579e68977206bdd` (проверка OK). Исходные веса 285 МиБ. Загрузка через Xet зависала; обычный HTTP с `HF_HUB_DISABLE_XET=1` успешно завершился. Это наблюдение в конкретном окружении, не доказательство универсальной неисправности Xet.
+
+Конвертация в изолированном контейнере `optimum/opus-converter:1.0`, без сети: TransformersConverter локального snapshot, trust_remote_code=False, copy_files source.spm и target.spm, quantization=int8. GenerationConfig.from_model_config(AutoConfig.from_pretrained(snapshot, local_files_only=True)).save_pretrained(output). Предупреждение torch_dtype deprecated не помешало завершению. Результат около 75 МиБ. Контрольные суммы, предоставленные оператором (относительно models/opus-mt):
+
+```text
+8f6496adfc930cbfecbe8281112197705c488fab47d34b4829b06d7f478909af  en-de-int8/config.json
+2dc48eafa643cca508d3d21a192ab9e62b7e84aca877758cabf97180bf4ad3ac  en-de-int8/generation_config.json
+3cad348e65aa400a0fce83b2b89a876030092e108ebc5a824ac1def6c76957b2  en-de-int8/model.bin
+fa4c8d666c582ad39892a2ae5d4ded1b0ddde4b49dc784a7fcbd73940f9fa13e  en-de-int8/shared_vocabulary.json
+678f2a1177d8389f67b66299762dcc4fc567e89b07e212ba91b0c56daecf47ce  en-de-int8/source.spm
+bbd1f495eea99c8e21ae086d9146e0fa7b096c3dfdd9ba07ab8b631889df5c9b  en-de-int8/target.spm
+```
+
+Неизменённый worker перевёл EN→DE в контейнере без сети (154,872 мс загрузка, 84,045 мс inference, int8_float32). После подключения отдельного каталога моделей и добавления en-de в directions и en-de="en-de-int8" в models существующего opus-mt, API успешно выполнил EN→DE (693,434 мс), EN→RU (570,299 мс), RU→EN (544,587 мс). Запрос DE→EN отклонён HTTP 422 unsupported_direction. Интерфейс корректно исключает OPUS-MT для DE→EN, что подтверждено снимком экрана. 4/4 API и 5/5 UI. Проверка worker учитывается отдельно.
+
+### C. Новый словарный источник
+
+Использованы en-de.sqlite3 и de-en.sqlite3 из указанного для теста каталога https://download.wikdict.com/dictionaries/sqlite/2_2025-11/ . В отдельном каталоге словарей добавлена запись wikdict-de с adapter=wikdict, name="WikDict EN-DE", directions=["en-de","de-en"], reverse_lookup=false, settings.directory="wikdict-de". После пересоздания backend новые базы доступны.
+
+- friendship → Freundschaft; Freundschaft → friendship, amity.
+- qzxvbn → not_found.
+- Старые источники WikDict и Мюллер EN→RU (mare), WikDict RU→EN (лошадь) отвечают корректно.
+- 5/5 запросов API, 9/9 проверок UI. Новые направления и источник отображаются автоматически; обратный поиск для нового источника отключён; источник недоступен для несовместимых направлений.
+
+Контрольные суммы двух новых баз и вывод PRAGMA quick_check оператором пока не предоставлены. Реальный поиск подтверждён, но отдельную проверку целостности и provenance следует дополнить. Утилита build-dictionary-index.py по-прежнему содержит фиксированные EN↔RU: расширение прямого словарного поиска доказано, создание новых обратных индексов ещё нет. Универсализация утилиты — отдельная задача перед релизом, не изменение кода в рамках этого эксперимента.
+
+### Итог
+
+39/39 проверок API/UI (A 16, B 9, C 14), отдельно успешный worker-тест. Финальный git diff: только config/registry.toml, 23 вставки и 5 удалений; git status --short показывает только M config/registry.toml. Ни одного изменённого отслеживаемого файла Python, JS, HTML или Compose. 3 языка, 8 движков, 4 уникальных направления перевода (25 комбинаций движок/направление), 3 ресурса OPUS, 3 словарных источника, 4 уникальных направления словарного поиска. Новые runtime не требовались. Это проверка расширения существующих адаптеров, не произвольных архитектур моделей или языковых пар.
+
+Экспериментальная конфигурация остаётся локальной и не включается в базовый registry репозитория без решения о составе поставки. Стабильные ресурсы 0.5.0 не предназначены для изменения; дополнительные ресурсы подготовлены отдельно. Следующий этап — опциональный официальный DeepL API с ключом пользователя, затем подготовка релиза.
