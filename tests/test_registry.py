@@ -17,9 +17,9 @@ class RegistryTests(unittest.TestCase):
     def test_baseline(self):
         r = load_registry(CONFIG)
         self.assertEqual(list(r.languages), ['en', 'ru'])
-        self.assertEqual(list(r.engines), ['google', 'yandex', 'duckduckgo', 'reverso', 'mymemory', 'opus-mt', 'nllb-200', 'hunyuan-mt'])
-        self.assertEqual(len(r.translators_for('en', 'ru')), 8)
-        self.assertEqual(len(r.translators_for('ru', 'en')), 8)
+        self.assertEqual(list(r.engines), ['google', 'yandex', 'duckduckgo', 'reverso', 'mymemory', 'opus-mt', 'nllb-200', 'hunyuan-mt', 'deepl'])
+        self.assertEqual(len(r.translators_for('en', 'ru')), 9)
+        self.assertEqual(len(r.translators_for('ru', 'en')), 9)
         self.assertEqual([d.id for d in r.dictionaries_for('en', 'ru')], ['wikdict', 'mueller'])
         self.assertEqual([d.id for d in r.dictionaries_for('ru', 'en')], ['wikdict'])
         self.assertEqual(r.languages['ru'].codes['nllb'], 'rus_Cyrl')
@@ -28,6 +28,36 @@ class RegistryTests(unittest.TestCase):
         self.assertTrue(r.engines['nllb-200'].managed)
         self.assertEqual(r.engines['google'].mode, 'online')
         self.assertEqual([e.id for e in r.engines.values() if e.comparison_default], ['opus-mt'])
+
+    def test_release_profiles(self):
+        standard = load_registry(CONFIG)
+        extended = load_registry(CONFIG.parent / 'examples' / 'registry.extended.toml')
+        self.assertEqual(list(extended.languages), ['en', 'ru', 'de'])
+        self.assertEqual(list(extended.engines), list(standard.engines))
+        self.assertEqual(len(standard.dictionaries), 2)
+        self.assertEqual(len(extended.dictionaries), 3)
+        self.assertEqual(sum(len(e.directions) for e in standard.engines.values()), 18)
+        self.assertEqual(sum(len(e.directions) for e in extended.engines.values()), 29)
+        self.assertEqual(len(standard.engines['opus-mt'].models), 2)
+        self.assertEqual(len(extended.engines['opus-mt'].models), 3)
+        self.assertEqual([e.id for e in extended.translators_for('en', 'de')],
+                         ['google', 'yandex', 'opus-mt', 'nllb-200', 'hunyuan-mt', 'deepl'])
+        self.assertEqual([e.id for e in extended.translators_for('de', 'en')],
+                         ['google', 'yandex', 'nllb-200', 'hunyuan-mt', 'deepl'])
+        self.assertFalse(extended.translators_for('ru', 'de'))
+        self.assertFalse(extended.translators_for('de', 'ru'))
+        self.assertTrue(extended.dictionaries['wikdict-de'].reverse_lookup)
+        self.assertEqual(extended.dictionaries['wikdict-de'].settings['directory'], 'wikdict-de')
+        for r in (standard, extended):
+            e = r.engines['deepl']
+            self.assertTrue(e.enabled and e.requires_confirmation)
+            self.assertFalse(e.comparison_default)
+            self.assertEqual(dict(e.settings), {'plan': 'free', 'credential': 'deepl', 'transport': 'deepl'})
+        for id, engine in standard.engines.items():
+            self.assertEqual(dict(engine.settings), dict(extended.engines[id].settings))
+            self.assertTrue(set(engine.directions) <= set(extended.engines[id].directions))
+        for id, dictionary in standard.dictionaries.items():
+            self.assertEqual(dictionary, extended.dictionaries[id])
 
     def test_extension_and_directionality(self):
         raw = self.raw()

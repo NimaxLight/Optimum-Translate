@@ -3,7 +3,8 @@ import json
 
 import pytest
 
-from common.configuration import ConfigurationError
+from pathlib import Path
+from common.configuration import ConfigurationError, load_registry
 from test_api import api
 from test_registry_api import configure
 import main
@@ -35,8 +36,10 @@ def forbid(*args, **kwargs):
     pytest.fail('Unexpected provider request')
 
 
-def test_missing_key_and_passive_catalog(api, monkeypatch):
-    configure(monkeypatch, add_deepl)
+@pytest.mark.parametrize('profile', ['registry.toml', 'examples/registry.extended.toml'])
+def test_missing_key_and_passive_catalog(api, monkeypatch, profile):
+    path = Path(__file__).resolve().parents[2] / 'config' / profile
+    monkeypatch.setattr(main, 'REGISTRY', load_registry(path))
     monkeypatch.delenv('OPTIMUM_API_KEY_DEEPL', raising=False)
     monkeypatch.setattr(deepl, 'translate', forbid)
     e = catalog(api)
@@ -48,6 +51,8 @@ def test_missing_key_and_passive_catalog(api, monkeypatch):
     monkeypatch.setenv('OPTIMUM_API_KEY_DEEPL', 'dummy:fx')
     assert catalog(api)['configured']
     assert 'dummy:fx' not in api.get('/api/v1/engines').text
+    r = request(api)
+    assert r.status_code == 422 and r.json()['detail']['code'] == 'quota_confirmation_required'
 
 
 def test_quota_confirmation_required(api, monkeypatch):

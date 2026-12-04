@@ -17,6 +17,9 @@ from common.runtime import revision
 @pytest.fixture
 def api(tmp_path, monkeypatch):
     monkeypatch.setattr(main, 'ROOT', tmp_path)
+    # Never use real credentials or proxy settings in offline tests.
+    for key in ('OPTIMUM_API_KEY_DEEPL', 'OPTIMUM_PROXY_DEEPL', 'OPTIMUM_PROXY_FALLBACK_DEEPL'):
+        monkeypatch.delenv(key, raising=False)
     for direction in ('en-ru', 'ru-en'):
         with sqlite3.connect(tmp_path / f'{direction}.sqlite3') as c:
             c.execute('CREATE TABLE translation(lexentry,sense_num,sense,written_rep TEXT,trans_list,score,is_good,importance)')
@@ -62,7 +65,7 @@ def upstream(monkeypatch):
 
 def test_health_engines(api):
     r=api.get('/api/v1/health'); assert r.status_code==200 and r.json()['scope']=='backend_liveness' and r.headers['Cache-Control']=='no-store'
-    data=api.get('/api/v1/engines').json(); assert len(data['translators'])==8 and all(x['availability']=='not_checked' for x in data['translators'])
+    data=api.get('/api/v1/engines').json(); assert len(data['translators'])==9 and all(x['availability']=='not_checked' for x in data['translators'])
 
 
 def test_direct_sources(api):
@@ -107,7 +110,7 @@ def test_missing_index(api):
 def test_invalid(api):
     for payload in [{'word':'x','source':'en','target':'en'},{'word':' ','source':'en','target':'ru'},{'word':'x','source':'de','target':'ru'}]:
         assert api.post('/api/v1/dictionary',json=payload).status_code==422
-    assert api.post('/api/v1/translate',json={'text':'x','source':'en','target':'ru','engine':'deepl'}).status_code==422
+    assert api.post('/api/v1/translate',json={'text':'x','source':'en','target':'ru','engine':'unknown-engine'}).status_code==422
 
 
 def test_online(api,upstream):

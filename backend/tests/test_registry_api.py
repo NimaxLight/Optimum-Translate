@@ -28,8 +28,12 @@ def test_catalog_is_passive(api, monkeypatch):
         monkeypatch.setattr(module, name, forbidden)
     data = api.get('/api/v1/engines').json()
     assert [l['id'] for l in data['languages']] == ['en', 'ru']
-    assert len(data['translators']) == 8
-    assert all(e['configured'] and e['directions'] == e['declared_directions'] for e in data['translators'])
+    assert len(data['translators']) == 9
+    assert sum(e['configured'] for e in data['translators']) == 8
+    assert all(e['directions'] == e['declared_directions'] for e in data['translators'])
+    deepl = next(e for e in data['translators'] if e['id'] == 'deepl')
+    assert deepl['enabled'] and not deepl['configured']
+    assert deepl['requires_confirmation'] and not deepl['comparison_default']
     assert all('settings' not in e and 'models' not in e for e in data['translators'])
     assert all('codes' not in l for l in data['languages'])
     assert all('settings' not in d for d in data['dictionaries'])

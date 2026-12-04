@@ -4,7 +4,9 @@ DeepL использует официальный API, а не Mozhi. Реали
 
 ## Настройка
 
-Базовый config/registry.toml намеренно не изменён: текущие установки могут сохранять свой реестр EN↔RU или расширенный. Для подключения DeepL в существующие таблицы языковых кодов добавьте:
+В 0.6.0 DeepL уже зарегистрирован в стандартном config/registry.toml (EN↔RU) и config/examples/registry.extended.toml (EN↔RU, EN↔DE). По умолчанию ключ отсутствует, поэтому configured=false, движок не отображается в UI и запросы не отправляются. Для Free достаточно задать ключ в .env и пересоздать backend; для Pro дополнительно изменить plan на "pro". Профиль transport="deepl" уже объявлен, без прокси в окружении соединение прямое.
+
+Для собственного реестра, где DeepL ещё не объявлен, в существующие таблицы языковых кодов добавьте:
 
 ```toml
 # Добавить в [languages.en.codes]:
@@ -32,10 +34,10 @@ comparison_default = false
 [engines.deepl.settings]
 plan = "free"
 credential = "deepl"
-# transport = "deepl" # optional explicit transport profile
+transport = "deepl" # optional explicit transport profile
 ```
 
-Для Pro указать plan = "pro"; для новых направлений добавить их явно и указать корректные коды исходного и целевого языков. Для EN↔DE после регистрации кодов допустимо расширить directions, но это требует отдельного реального испытания. Произвольный URL, API-ключ в TOML, context_examples=true и comparison_default=true отклоняются валидатором.
+Для Pro указать plan = "pro"; для новых направлений добавить их явно и указать корректные коды исходного и целевого языков. EN↔DE уже испытан с Free API в расширенной конфигурации; новые направления требуют отдельной проверки. Произвольный URL, API-ключ в TOML, context_examples=true и comparison_default=true отклоняются валидатором.
 
 Ключ задаётся исключительно на backend, через OPTIMUM_API_KEY_DEEPL. Создайте или отредактируйте локальный .env из корня проекта (см. .env.example), chmod 600 .env. Не передавайте ключ в чат, URL, браузер, Git или журналы. Compose передаёт переменную только backend. Общий resolver принимает идентификатор credential в формате lowercase/underscore и читает OPTIMUM_API_KEY_<UPPERCASE_NAME>; для других имён потребуется явная передача соответствующей переменной в Compose. Пустое/невалидное значение означает configured=false. Наличие строки не доказывает действительность ключа.
 

@@ -8,6 +8,8 @@ native_name = "English"
 mozhi = "en"
 nllb = "eng_Latn"
 hunyuan = "English"
+deepl_source = "EN"
+deepl_target = "EN-US"
 
 [languages.ru]
 name = "Russian"
@@ -16,6 +18,8 @@ native_name = "Русский"
 mozhi = "ru"
 nllb = "rus_Cyrl"
 hunyuan = "Russian"
+deepl_source = "RU"
+deepl_target = "RU"
 
 [engines.google]
 name = "Google"
@@ -81,6 +85,17 @@ directions = ["en-ru", "ru-en"]
 profile = "hunyuan-llama"
 socket = "hunyuan-mt.sock"
 model = "HY-MT1.5-1.8B-Q4_K_M.gguf"
+
+# Optional: configured only when a valid-format key is supplied via environment.
+[engines.deepl]
+name = "DeepL"
+adapter = "deepl"
+directions = ["en-ru", "ru-en"]
+comparison_default = false
+[engines.deepl.settings]
+plan = "free"
+credential = "deepl"
+transport = "deepl"
 
 [dictionaries.wikdict]
 name = "WikDict"
