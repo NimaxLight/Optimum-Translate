@@ -31,3 +31,18 @@ OPTIMUM_PROXY_FALLBACK_DEEPL=false
 - Реальное обращение к DeepL через приложение не подтверждено и должно осуществляться только в разрешённых поставщиком окружениях.
 
 Дополнительный локальный протокольный smoke-test (Python 3.13, временный loopback HTTPS-сервер с доверенным только в тестовом SSLContext сертификатом example.com, без реального внешнего соединения): настоящий CONNECT → TLS → POST прошёл; после остановки тестового прокси прямое соединение успешно выполнено. На каждую операцию сервер получил ровно один POST, ключ не присутствовал в CONNECT-заголовке. 32/32 unit-тестов транспорта прошли. Тестовые параметры и ключи не применялись в рабочем развёртывании. Полные API/UI-тесты и запуск в Docker остаются отдельным шагом.
+
+## Regression and Docker Validation — пройдено
+
+5 декабря 2026 г., Ubuntu 24.04 / WSL2. Результаты предоставлены оператором. Python 3.12: 11/11 unittest (0,025 с), 127/127 pytest (25,24 с), всего 138/138 на `52324f0`. Одно DeprecationWarning в Starlette TestClient (anyio.abc.BlockingPortal). FastAPI 0.128.2, Uvicorn 0.48.0, pytest 9.2.0, httpx 0.29.0, Starlette 0.50.0, Pydantic 2.14.4. Браузер: Playwright 1.65.3, 4/4 групп smoke-тестов на `1a1cd78` (исправление пути запуска Chromium, только тестовый файл). Для минимальной Ubuntu потребовались python3.12-venv и libatomic1; Chromium установлен средствами Playwright.
+
+Backend после пересборки запустился без видимых ошибок; health: status=ok, version=0.6.0-dev, scope=backend_liveness. Изнутри контейнера модуль transport.py выполнил GET https://example.com:
+
+| Сценарий | Результат |
+|---|---|
+| Direct | HTTP 200, 577 B, transport=direct, proxy_fallback=false |
+| HTTP CONNECT proxy | HTTP 200, 577 B, transport=proxy, proxy_fallback=false |
+| Недоступный прокси, fallback=false | engine_proxy_unavailable |
+| Недоступный прокси, fallback=true | HTTP 200, 577 B, transport=direct, proxy_fallback=true |
+
+4/4. Это реальная проверка нейтрального HTTPS-ресурса в Docker, не тест авторизованного DeepL API. Реальные переводы DeepL не подтверждены. Стабильное развёртывание NI Server не обновлялось. Следующий шаг — проверка опционального подключения DeepL в тестовом реестре и совместимости существующих локальных движков после изменения кодов языков. Полноценный внешний тест — только в разрешённой поставщиком среде.

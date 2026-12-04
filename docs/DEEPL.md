@@ -83,3 +83,7 @@ POST на фиксированный официальный HTTPS endpoint: api-
 - https://developers.deepl.com/docs/getting-started/auth
 - https://developers.deepl.com/api-reference/translate
 - https://developers.deepl.com/docs/best-practices/error-handling
+
+### Результаты регрессии
+
+На 5 декабря 2026 г. пройдены 138/138 Python-тестов, 4/4 групп браузерных smoke-тестов и 4/4 нейтральных HTTPS-проверок транспорта в Docker (см. [TRANSPORT.md](TRANSPORT.md)). Прямой вызов Free API из тестовых окружений ранее получил HTTP 451. Через тестовый прокси неавторизованный `/v2/usage` вернул HTTP 403 с сообщением об отсутствии заголовка Authorization; это не подтверждает разрешение поставщика или успешный перевод через приложение. Реальное интеграционное испытание DeepL остаётся неподтверждённым.
