@@ -3,7 +3,7 @@
 ## Быстрая диагностика
 
 ```bash
-cd ~/optimum-translate
+cd /path/to/optimum-translate
 sudo docker ps -a --format 'table {{.Names}}\t{{.Status}}'
 curl -fsS http://127.0.0.1:8100/api/v1/health
 curl -fsS http://127.0.0.1:8100/api/v1/local-models | python3 -m json.tool
@@ -17,9 +17,9 @@ sudo docker stats --no-stream
 
 ## Управление и обновление
 
-Все команды выполнять из `~/optimum-translate` с явным `-f` и `-p`. Например, `sudo docker compose -f compose.heavy.yaml -p optimum-translate-heavy stop hunyuan` отключает Hunyuan до ручного запуска. `MODEL_MODE: disabled` в environment конкретного heavy service запрещает загрузку; `MODEL_IDLE_SECONDS` 1–3600 меняет время выгрузки. Пересоздать только изменённый сервис. OPUS отключается остановкой контейнера; режим always-loaded пока не реализован. Не запускать одновременно старые Compose-проекты моделей.
+Все команды выполнять из корня своей установки с явным `-f` и `-p`. Например, `sudo docker compose -f compose.heavy.yaml -p optimum-translate-heavy stop hunyuan` отключает Hunyuan до ручного запуска. `MODEL_MODE: disabled` в environment конкретного heavy service запрещает загрузку; `MODEL_IDLE_SECONDS` 1–3600 меняет время выгрузки. Пересоздать только изменённый сервис. OPUS отключается остановкой контейнера; режим always-loaded пока не реализован. Не запускать одновременно старые Compose-проекты моделей.
 
-Перед изменением исходников проверить существующую пригодную резервную копию либо сделать копию `backend`, `heavy-service`, `opus-service`, рабочих compose-файлов; при обновлении словарей — также баз. Backend собирается из `backend/Dockerfile`, поэтому CSS меняется после `up -d --build --no-deps backend`. Heavy supervisors используют bind mounts backend и heavy-service; при изменении этих файлов следует остановить/пересоздать оба heavy сервиса и проверить API. Не выполнять `pull` автоматически. Старые zip-файлы — последовательные обновления, не самостоятельный полный установщик. После установки 0.5.0 на сервере исправлен CSS (фокус `.input-area:has(> #text:focus)` и `outline: none` у textarea), restart policies, Hunyuan healthcheck. Эти изменения включены в текущие исходники.
+Перед изменением исходников проверить существующую пригодную резервную копию либо сделать копию `backend`, `heavy-service`, `opus-service`, рабочих compose-файлов; при обновлении словарей — также баз. Backend собирается из `backend/Dockerfile`, поэтому CSS меняется после `up -d --build --no-deps backend`. Heavy supervisors используют bind mounts backend и heavy-service; при изменении этих файлов следует остановить/пересоздать оба heavy сервиса и проверить API. Не выполнять `pull` автоматически.
 
 ## Расположение файлов
 
