@@ -33,7 +33,7 @@ def start(browser, catalog, fail=False):
     page.add_style_tag(content=(WEB / 'style.css').read_text())
     page.evaluate('''({catalog,fail}) => {window.requests=[];let loaded=true;window.fetch=async (path,options)=>{
         const data=options?.body?JSON.parse(options.body):null;let value,status=200;
-        if(path.endsWith('/health'))value={version:'0.6.0-rc.1'};
+        if(path.endsWith('/health'))value={version:'0.6.0'};
         else if(path.endsWith('/engines')){if(fail)throw Error('offline');value=catalog;}
         else if(path.endsWith('/translate')){requests.push(data);if(data.engine==='google'){status=429;value={detail:{code:'engine_rate_limited'}};}else value={translation:'<img src=x onerror=alert(1)> Привет, мир',elapsed_ms:600,details:data.engine==='deepl'?{transport:'direct',proxy_fallback:true,billed_characters:5}:{},examples:data.engine==='reverso'?[{source:'give up',target:'сдаваться'}]:[]};}
         else if(path.endsWith('/dictionary')){requests.push(data);value={results:data.sources.map(source=>({source,status:'ok',direct:[{translations:['кобы́ла'],sense:'female horse'}],elapsed_ms:10}))};}

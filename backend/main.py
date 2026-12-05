@@ -17,7 +17,7 @@ import heavy
 ROOT = Path(os.environ.get('DICTIONARY_DIR', '/dictionaries'))
 MOZHI = os.environ.get('MOZHI_URL', 'http://127.0.0.1:8099')
 OPUS_ROOT = Path(os.environ.get('OPUS_ROOT', '/run/optimum-opus'))
-VERSION = '0.6.0-rc.1'
+VERSION = '0.6.0'
 LOCAL_LOCK = threading.Lock()
 REGISTRY = load_registry(os.environ.get('REGISTRY_PATH', str(Path(common.__file__).resolve().parents[1] / 'config' / 'registry.toml')))
 
