@@ -8,7 +8,7 @@ A self-hosted web application and HTTP API for translation, translator compariso
 
 [Русский обзор](#русский-обзор)
 
-**Release status:** Version 0.6.0 has passed final regression and source distribution checks. Functional and production acceptance of 0.6.0-rc.1, migration, and rollback have been completed. The stable release is ready for publication.
+**Current release:** [0.6.0 — Extensibility Update](https://github.com/NimaxLight/Optimum-Translate/releases/tag/v0.6.0), published December 5, 2026. Final regression, source distribution checks, migration and rollback of the release candidate, and stable production upgrade and acceptance have been completed.
 
 ## Features
 
@@ -86,8 +86,9 @@ A minimal Ubuntu installation may require python3.12-venv, libatomic1, and Chrom
 | Release candidate (`5feb8d9`) | 150/150 Python tests, 4/4 browser smoke groups, 21/21 primary real translations including DeepL Free, 7/7 dictionary requests, 16/16 manual UI checks, 4/4 heavy-model state transitions, 49/49 resource checksums |
 | Production acceptance (Arch Linux amd64) | Migration, rollback, and redeployment verified; 49/49 resource checksums, 11/11 local translations, 5/5 ordinary online translations, 11/11 UI checks, 4/4 model state transitions, 7/7 rollback checks, 10/10 DeepL Free checks |
 | Stable version (`9293377`) | 150/150 Python tests, 4/4 browser smoke groups, successful backend build, Health and OpenAPI version 0.6.0, 4/4 real translations, 6/6 manual UI checks |
+| Stable production upgrade (`v0.6.0`) | Verified image and source transfer, 11/11 source files updated, 3/3 local configuration checksums unchanged, 8/8 non-backend containers unchanged, Health and OpenAPI 0.6.0, 8/8 API translations, 11/11 manual UI checks including a successful live DeepL Free translation |
 
-Standard and Extended were tested in separate environments during release candidate acceptance. Stable regression used Extended. No blocking defects were found in the tested scenarios. Live DeepL quota consumption was not repeated for the stable build because it had already been validated on the release candidate.
+Standard and Extended were tested in separate environments during release candidate acceptance. Stable regression used Extended. No blocking defects were found in the tested scenarios. Live DeepL quota consumption was not repeated during stable WSL2 regression, but a successful live DeepL Free translation was confirmed during stable production acceptance. The stable-to-RC rollback was prepared but not executed; the earlier RC-to-0.5.0 rollback was tested.
 
 Complete restoration from backup archives, preparation of all resources from scratch, and independently reproducible builds have not been validated. DeepL Pro has not been tested with a real paid account. See [the full test reports and limitations](docs/EXTENSIBILITY.md).
 
@@ -103,7 +104,7 @@ The project's own code and documentation are licensed under [MIT](LICENSE). Thir
 
 Обновление **0.6.0 — Extensibility Update** вводит единый реестр языков, движков и ресурсов, динамический интерфейс, профили Standard и Extended с поддержкой немецкого языка, опциональный DeepL Free/Pro с подтверждением квоты и универсальное построение обратных словарных индексов.
 
-Функциональная и производственная приёмка релиз-кандидата, фактический откат и финальная регрессия стабильной версии завершены. Поставка содержит исходный код и документацию, без моделей, словарных баз, образов и ключей. Собственный код и документация распространяются под MIT; сторонние ресурсы сохраняют собственные условия.
+Релиз [0.6.0](https://github.com/NimaxLight/Optimum-Translate/releases/tag/v0.6.0) опубликован 05.12.2026. Приёмка релиз-кандидата, фактический откат к 0.5.0, финальная регрессия и обновление целевой установки до стабильной версии завершены. Поставка содержит исходный код и документацию, без моделей, словарных баз, образов и ключей. Собственный код и документация распространяются под MIT; сторонние ресурсы сохраняют собственные условия.
 
 - [Установка и подготовка ресурсов](docs/INSTALLATION.md)
 - [Конфигурации](docs/CONFIGURATION.md)
